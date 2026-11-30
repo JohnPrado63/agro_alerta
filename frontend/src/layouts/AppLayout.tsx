@@ -69,7 +69,7 @@ export default function AppLayout() {
           </button>
           <div>
             <p className="text-xs font-medium uppercase tracking-wider text-gray-400">Centro de operaciones</p>
-            <p className="text-sm font-semibold text-gray-800">Sistema agroclimático regional</p>
+            <p className="text-sm font-semibold text-gray-800">AgroAlerta Ayacucho</p>
           </div>
           <div className="ml-auto flex items-center gap-3">
             <div className="hidden items-center gap-2 rounded-full border border-gray-200 px-3 py-1.5 text-xs text-gray-600 sm:flex">

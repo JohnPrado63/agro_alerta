@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import Dashboard from './pages/Dashboard'
+import Climate from './pages/Climate'
 import ModulePlaceholder from './pages/ModulePlaceholder'
 import AppLayout from './layouts/AppLayout'
 
@@ -21,13 +22,15 @@ export default function App() {
         <Route element={<AppLayout />}>
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="/dashboard" element={<Dashboard />} />
-          {modules.map(([path, title]) => (
+          <Route path="/clima" element={<Climate />} />
+          {modules.filter(([path]) => path !== 'clima').map(([path, title]) => (
             <Route
               key={path}
               path={`/${path}`}
               element={<ModulePlaceholder title={title} />}
             />
           ))}
+          <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Route>
       </Routes>
     </BrowserRouter>
