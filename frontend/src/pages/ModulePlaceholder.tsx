@@ -56,7 +56,7 @@ function MapWorkspace() {
       <Panel title="Capas y leyenda" subtitle="Disponibles al conectar cartografía" className="xl:col-span-3">
         <div className="space-y-3">
           {['Límites administrativos', 'Estaciones climáticas', 'Áreas agrícolas', 'Cultivos'].map((layer) => (
-            <label key={layer} className="flex items-center gap-3 rounded-control border border-border px-3 py-3 text-sm text-secondary">
+            <label key={layer} className="flex items-center gap-3 rounded-control border border-border px-3 py-3 text-sm text-secondary shadow-panel">
               <input type="checkbox" disabled className="h-4 w-4 rounded border-border accent-primary" />
               <Layers aria-hidden="true" className="h-4 w-4 text-muted" />
               {layer}
@@ -90,7 +90,7 @@ function AlertsWorkspace() {
               ['Alerta', 'bg-alert'],
               ['Peligro', 'bg-danger'],
             ].map(([label, color]) => (
-              <div key={label} className="flex items-center justify-between rounded-control border border-border px-3 py-2.5">
+              <div key={label} className="flex items-center justify-between rounded-control border border-border px-3 py-2.5 shadow-panel">
                 <span className="flex items-center gap-2 text-sm text-secondary">
                   <span className={`h-2.5 w-2.5 rounded-badge ${color}`} />
                   {label}
@@ -126,7 +126,7 @@ function PredictiveWorkspace() {
       <Panel title="Validación del modelo" subtitle="Las métricas se mostrarán solo después de entrenar y validar un modelo">
         <div className="grid gap-3 sm:grid-cols-3">
           {['Precisión', 'Confianza', 'Horizonte de pronóstico'].map((metric) => (
-            <div key={metric} className="rounded-control border border-border bg-app p-4">
+            <div key={metric} className="rounded-control border border-border bg-app p-4 shadow-panel">
               <p className="text-sm text-secondary">{metric}</p>
               <p className="mt-2 text-xl font-semibold tabular-nums text-content">—</p>
               <p className="mt-1 text-xs text-muted">Sin modelo validado</p>
@@ -240,7 +240,7 @@ function ReportsWorkspace() {
       <Panel title="Contenido del informe" subtitle="Secciones previstas" className="xl:col-span-4">
         <ol className="space-y-3">
           {['Resumen ejecutivo', 'Indicadores climáticos', 'Alertas y recomendaciones', 'Fuentes y metodología'].map((section) => (
-            <li key={section} className="flex items-center gap-3 rounded-control border border-border px-3 py-3 text-sm text-secondary">
+            <li key={section} className="flex items-center gap-3 rounded-control border border-border px-3 py-3 text-sm text-secondary shadow-panel">
               <Check aria-hidden="true" className="h-4 w-4 text-muted" />
               {section}
             </li>
@@ -277,7 +277,7 @@ export default function ModulePlaceholder({ title }: { title: string }) {
   return (
     <div className="space-y-6">
       <PageHeader eyebrow={module.section} title={title} description={module.description} updatedAt="Pendiente de fuente" />
-      <div role="status" className="flex items-center gap-2 rounded-control border border-border bg-surface px-4 py-3 text-sm text-secondary">
+      <div role="status" className="flex items-center gap-2 rounded-control border border-border bg-surface px-4 py-3 text-sm text-secondary shadow-panel">
         <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-primary" strokeWidth={1.8} />
         <span>Este módulo está preparado para integrar datos verificados. No se muestran resultados simulados.</span>
       </div>

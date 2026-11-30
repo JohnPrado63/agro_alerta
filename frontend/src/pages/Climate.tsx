@@ -1,7 +1,6 @@
 import { CloudRain, Droplets, Gauge, Thermometer, Wind } from 'lucide-react'
 import {
-  Area, AreaChart, Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer,
-  Tooltip, XAxis, YAxis,
+  Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
 import { ChartActions, DemoNotice, EmptyState, MetricCard, PageHeader, Panel } from '../components/ui'
 import { climateDemo } from '../data/climateDemo'
@@ -10,11 +9,17 @@ const icons = [Thermometer, CloudRain, Droplets, Gauge]
 const variables = ['temperature', 'precipitation', 'humidity', 'primary'] as const
 
 const chartMargin = { top: 8, right: 12, left: -20, bottom: 0 }
-const axisTick = { fontSize: 12, fill: 'var(--chart-muted)' }
+const axisTick = { fontSize: 13, fill: '#4B5563', fontWeight: 500 }
+const tooltipStyle = {
+  border: '1px solid #E5E7EB',
+  borderRadius: '12px',
+  boxShadow: '0 12px 24px -8px rgb(17 24 39 / 0.18)',
+  padding: '10px 12px',
+}
 
-function ChartFrame({ children, label }: { children: React.ReactNode; label: string }) {
+function ChartFrame({ children, label, tone }: { children: React.ReactNode; label: string; tone: string }) {
   return (
-    <div className="h-64 min-w-0" role="img" aria-label={label}>
+    <div className={`climate-plot-frame h-72 min-w-0 overflow-hidden rounded-panel border p-3 shadow-panel sm:h-80 sm:p-4 ${tone}`} role="img" aria-label={label}>
       <ResponsiveContainer width="100%" height="100%">{children}</ResponsiveContainer>
     </div>
   )
@@ -49,32 +54,80 @@ export default function Climate() {
       </section>
 
       <section className="grid gap-5 xl:grid-cols-2">
-        <Panel title="Temperatura" subtitle="Serie semanal · °C" action={<ChartActions />}>
-          <ChartFrame label="Gráfico demostrativo de temperatura durante siete días">
-            <LineChart data={climateDemo.readings} margin={chartMargin}>
+        <Panel title="Temperatura" subtitle="Serie semanal · °C" action={<ChartActions />} className="climate-chart-panel climate-chart-panel-temperature">
+          <ChartFrame
+            label="Gráfico demostrativo de temperatura durante siete días"
+            tone="border-temperature/40 bg-gradient-to-br from-orange-50/90 via-surface to-surface"
+          >
+            <AreaChart data={climateDemo.readings} margin={chartMargin}>
+              <defs>
+                <linearGradient id="climate-temperature" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="var(--chart-temperature)" stopOpacity={0.2} />
+                  <stop offset="95%" stopColor="var(--chart-temperature)" stopOpacity={0.01} />
+                </linearGradient>
+              </defs>
               <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="2 4" vertical={false} />
               <XAxis dataKey="day" axisLine={false} tickLine={false} tick={axisTick} />
               <YAxis unit="°" axisLine={false} tickLine={false} tick={axisTick} domain={['dataMin - 2', 'dataMax + 2']} />
-              <Tooltip formatter={(value) => [`${value} °C`, 'Temperatura DEMO']} />
-              <Line type="monotone" dataKey="temperature" name="Temperatura DEMO" stroke="var(--chart-temperature)" strokeWidth={2.5} dot={{ r: 3, fill: 'var(--chart-temperature)' }} />
-            </LineChart>
+              <Tooltip
+                cursor={{ stroke: 'var(--chart-temperature)', strokeDasharray: '4 4', strokeOpacity: 0.35 }}
+                contentStyle={tooltipStyle}
+                labelStyle={{ color: '#6B7280', fontSize: 11, marginBottom: 4 }}
+                itemStyle={{ color: '#111827', fontSize: 13, fontWeight: 600 }}
+                formatter={(value) => [`${value} °C`, 'Temperatura DEMO']}
+              />
+              <Area
+                type="monotone"
+                dataKey="temperature"
+                name="Temperatura DEMO"
+                stroke="var(--chart-temperature)"
+                strokeWidth={2.5}
+                fill="url(#climate-temperature)"
+                activeDot={{ r: 5, fill: '#FFFFFF', stroke: 'var(--chart-temperature)', strokeWidth: 2 }}
+                dot={{ r: 3, fill: '#FFFFFF', stroke: 'var(--chart-temperature)', strokeWidth: 2 }}
+              />
+            </AreaChart>
           </ChartFrame>
         </Panel>
 
-        <Panel title="Precipitación" subtitle="Valores por día · mm" action={<ChartActions />}>
-          <ChartFrame label="Gráfico demostrativo de precipitación durante siete días">
+        <Panel title="Precipitación" subtitle="Valores por día · mm" action={<ChartActions />} className="climate-chart-panel climate-chart-panel-precipitation">
+          <ChartFrame
+            label="Gráfico demostrativo de precipitación durante siete días"
+            tone="border-precipitation/40 bg-gradient-to-br from-blue-50/90 via-surface to-surface"
+          >
             <BarChart data={climateDemo.readings} margin={chartMargin}>
+              <defs>
+                <linearGradient id="climate-precipitation" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#60A5FA" />
+                  <stop offset="100%" stopColor="var(--chart-precipitation)" />
+                </linearGradient>
+              </defs>
               <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="2 4" vertical={false} />
               <XAxis dataKey="day" axisLine={false} tickLine={false} tick={axisTick} />
               <YAxis unit=" mm" axisLine={false} tickLine={false} tick={axisTick} />
-              <Tooltip formatter={(value) => [`${value} mm`, 'Precipitación DEMO']} />
-              <Bar dataKey="precipitation" name="Precipitación DEMO" fill="var(--chart-precipitation)" radius={[5, 5, 0, 0]} />
+              <Tooltip
+                cursor={{ fill: 'var(--chart-precipitation)', opacity: 0.06 }}
+                contentStyle={tooltipStyle}
+                labelStyle={{ color: '#6B7280', fontSize: 11, marginBottom: 4 }}
+                itemStyle={{ color: '#111827', fontSize: 13, fontWeight: 600 }}
+                formatter={(value) => [`${value} mm`, 'Precipitación DEMO']}
+              />
+              <Bar
+                dataKey="precipitation"
+                name="Precipitación DEMO"
+                fill="url(#climate-precipitation)"
+                radius={[6, 6, 0, 0]}
+                maxBarSize={28}
+              />
             </BarChart>
           </ChartFrame>
         </Panel>
 
-        <Panel title="Humedad relativa" subtitle="Serie semanal · %" action={<ChartActions />}>
-          <ChartFrame label="Gráfico demostrativo de humedad relativa durante siete días">
+        <Panel title="Humedad relativa" subtitle="Serie semanal · %" action={<ChartActions />} className="climate-chart-panel climate-chart-panel-humidity">
+          <ChartFrame
+            label="Gráfico demostrativo de humedad relativa durante siete días"
+            tone="border-humidity/40 bg-gradient-to-br from-teal-50/90 via-surface to-surface"
+          >
             <AreaChart data={climateDemo.readings} margin={chartMargin}>
               <defs>
                 <linearGradient id="climate-humidity" x1="0" y1="0" x2="0" y2="1">
@@ -85,7 +138,7 @@ export default function Climate() {
               <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="2 4" vertical={false} />
               <XAxis dataKey="day" axisLine={false} tickLine={false} tick={axisTick} />
               <YAxis unit="%" axisLine={false} tickLine={false} tick={axisTick} domain={['dataMin - 5', 'dataMax + 5']} />
-              <Tooltip formatter={(value) => [`${value} %`, 'Humedad DEMO']} />
+              <Tooltip contentStyle={tooltipStyle} formatter={(value) => [`${value} %`, 'Humedad DEMO']} />
               <Area type="monotone" dataKey="humidity" name="Humedad DEMO" stroke="var(--chart-humidity)" strokeWidth={2.5} fill="url(#climate-humidity)" />
             </AreaChart>
           </ChartFrame>

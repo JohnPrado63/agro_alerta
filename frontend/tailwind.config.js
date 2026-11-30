@@ -21,7 +21,7 @@ export default {
         badge: '9999px',
       },
       boxShadow: {
-        panel: '0 1px 3px 0 rgb(17 24 39 / 0.06), 0 1px 2px -1px rgb(17 24 39 / 0.06)',
+        panel: '0 2px 6px -1px rgb(17 24 39 / 0.08), 0 1px 3px -1px rgb(17 24 39 / 0.06)',
         elevated: '0 12px 32px -12px rgb(17 24 39 / 0.2)',
       },
       colors: {

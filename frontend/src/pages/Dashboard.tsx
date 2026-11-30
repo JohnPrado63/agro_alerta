@@ -74,7 +74,7 @@ export default function Dashboard() {
         </Panel>
 
         <Panel title="Alertas vigentes" subtitle="Avisos de demostración" className="xl:col-span-4">
-          <div className="rounded-control border border-alert/20 bg-alert-soft/40 p-4">
+          <div className="rounded-control border border-alert/20 bg-alert-soft/40 p-4 shadow-panel">
             <div className="flex items-center justify-between gap-3">
               <StatusBadge status="alert">Ejemplo DEMO</StatusBadge>
               <span className="text-xs text-muted">Simulado</span>

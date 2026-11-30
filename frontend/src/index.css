@@ -40,3 +40,58 @@ select:focus-visible {
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+.climate-chart-panel {
+  border-radius: 1rem;
+  box-shadow: 0 10px 24px -14px rgb(17 24 39 / 0.34), 0 3px 8px -4px rgb(17 24 39 / 0.14);
+  transition: box-shadow 180ms ease, transform 180ms ease;
+}
+
+.climate-chart-panel:hover {
+  box-shadow: 0 16px 30px -16px rgb(17 24 39 / 0.38), 0 6px 12px -6px rgb(17 24 39 / 0.18);
+  transform: translateY(-2px);
+}
+
+.climate-chart-panel h2 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.75rem;
+}
+
+.climate-chart-panel h2 + p {
+  color: #4B5563;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.climate-chart-panel-temperature {
+  background: linear-gradient(145deg, #FFF8F1 0%, #FFFFFF 68%);
+  border-color: #FDBA74;
+}
+
+.climate-chart-panel-temperature h2 {
+  color: #C2410C;
+}
+
+.climate-chart-panel-precipitation {
+  background: linear-gradient(145deg, #F1F7FF 0%, #FFFFFF 68%);
+  border-color: #93C5FD;
+}
+
+.climate-chart-panel-precipitation h2 {
+  color: #1D4ED8;
+}
+
+.climate-chart-panel-humidity {
+  background: linear-gradient(145deg, #F0FDFA 0%, #FFFFFF 68%);
+  border-color: #5EEAD4;
+}
+
+.climate-chart-panel-humidity h2 {
+  color: #0F766E;
+}
+
+.climate-plot-frame {
+  box-shadow: inset 0 1px 3px rgb(17 24 39 / 0.04), 0 4px 10px -7px rgb(17 24 39 / 0.24);
+}
