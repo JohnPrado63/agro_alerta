@@ -1,5 +1,8 @@
-import { CloudRain, Droplets, MapPin, Thermometer, TriangleAlert } from 'lucide-react'
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { CloudRain, Droplets, Map, Thermometer, TriangleAlert } from 'lucide-react'
+import {
+  Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
+} from 'recharts'
+import { ChartActions, DemoNotice, EmptyState, MetricCard, PageHeader, Panel, StatusBadge } from '../components/ui'
 
 const weatherData = [
   { day: 'Lun', temperatura: 15, lluvia: 8 },
@@ -12,124 +15,120 @@ const weatherData = [
 ]
 
 const kpis = [
-  { label: 'Temperatura', value: '16.4 °C', detail: 'Dato demostrativo', icon: Thermometer, color: 'text-orange-600 bg-orange-50' },
-  { label: 'Precipitación', value: '9.6 mm', detail: 'Dato demostrativo', icon: CloudRain, color: 'text-blue-600 bg-blue-50' },
-  { label: 'Humedad relativa', value: '68 %', detail: 'Dato demostrativo', icon: Droplets, color: 'text-cyan-700 bg-cyan-50' },
-  { label: 'Alertas activas', value: '03', detail: 'Datos simulados', icon: TriangleAlert, color: 'text-amber-700 bg-amber-50' },
+  { label: 'Temperatura', value: '16.4 °C', detail: 'Dato demostrativo', icon: Thermometer, variable: 'temperature' as const },
+  { label: 'Precipitación', value: '9.6 mm', detail: 'Dato demostrativo', icon: CloudRain, variable: 'precipitation' as const },
+  { label: 'Humedad relativa', value: '68 %', detail: 'Dato demostrativo', icon: Droplets, variable: 'humidity' as const },
+  { label: 'Alertas activas', value: '03', detail: 'Datos simulados', icon: TriangleAlert, variable: 'watch' as const },
+]
+
+const activity = [
+  ['Infraestructura preparada', 'Backend disponible', 'Ahora'],
+  ['Conexión configurada', 'Cliente API inicializado', 'Hace 5 min'],
+  ['Entorno iniciado', 'Dashboard demostrativo creado', 'Hoy'],
 ]
 
 export default function Dashboard() {
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-sm font-medium text-leaf">Panel general</p>
-          <h1 className="mt-1 text-2xl font-bold text-gray-900">Resumen agroclimático</h1>
-        </div>
-        <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800">
-          DATOS DEMO / SIMULADOS
-        </span>
-      </div>
+      <PageHeader
+        eyebrow="Panel general"
+        title="Resumen agroclimático"
+        description="Vista regional de las condiciones y herramientas de monitoreo para Ayacucho."
+        updatedAt="Sin fuente conectada"
+      />
 
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {kpis.map(({ label, value, detail, icon: Icon, color }) => (
-          <article key={label} className="rounded-xl border border-gray-200/80 bg-white p-5 shadow-sm">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-500">{label}</p>
-                <p className="mt-2 text-2xl font-bold text-gray-900">{value}</p>
-              </div>
-              <div className={`rounded-lg p-2.5 ${color}`}>
-                <Icon className="h-5 w-5" />
-              </div>
-            </div>
-            <p className="mt-3 text-xs text-gray-400">{detail}</p>
-          </article>
+      <DemoNotice>
+        Los indicadores y eventos de esta vista son simulados; no representan mediciones ni alertas oficiales.
+      </DemoNotice>
+
+      <section aria-label="Indicadores principales" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {kpis.map(({ label, value, detail, icon, variable }) => (
+          <MetricCard key={label} label={label} value={value} detail={detail} icon={icon} variable={variable} />
         ))}
       </section>
 
-      <section className="grid gap-5 xl:grid-cols-[2fr_1fr]">
-        <article className="rounded-xl border border-gray-200/80 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="font-semibold text-gray-900">Tendencia climática semanal</h2>
-              <p className="mt-1 text-xs text-gray-400">Serie demostrativa — no representa observaciones reales</p>
-            </div>
-            <select className="rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-600" aria-label="Período">
-              <option>Últimos 7 días</option>
-            </select>
-          </div>
-          <div className="mt-5 h-72">
+      <section className="grid gap-5 xl:grid-cols-12">
+        <Panel
+          title="Tendencia climática semanal"
+          subtitle="Serie demostrativa · temperatura media (°C)"
+          action={<ChartActions />}
+          className="xl:col-span-8"
+        >
+          <div className="h-72 min-w-0" role="img" aria-label="Gráfico demostrativo de temperatura durante siete días">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={weatherData}>
+              <AreaChart data={weatherData} margin={{ top: 8, right: 12, left: -20, bottom: 0 }}>
                 <defs>
-                  <linearGradient id="temperature" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#2F7D4C" stopOpacity={0.25} />
-                    <stop offset="95%" stopColor="#2F7D4C" stopOpacity={0} />
+                  <linearGradient id="dashboard-temperature" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="var(--chart-temperature)" stopOpacity={0.18} />
+                    <stop offset="95%" stopColor="var(--chart-temperature)" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#edf0eb" vertical={false} />
-                <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#8a948d' }} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#8a948d' }} />
-                <Tooltip />
-                <Area type="monotone" dataKey="temperatura" name="Temperatura DEMO (°C)" stroke="#2F7D4C" strokeWidth={2.5} fill="url(#temperature)" />
+                <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="2 4" vertical={false} />
+                <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: 'var(--chart-muted)' }} />
+                <YAxis unit="°" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: 'var(--chart-muted)' }} domain={['dataMin - 2', 'dataMax + 2']} />
+                <Tooltip formatter={(value) => [`${value} °C`, 'Temperatura DEMO']} />
+                <Area type="monotone" dataKey="temperatura" name="Temperatura DEMO" stroke="var(--chart-temperature)" strokeWidth={2.5} fill="url(#dashboard-temperature)" />
               </AreaChart>
             </ResponsiveContainer>
           </div>
-        </article>
+        </Panel>
 
-        <article className="rounded-xl border border-gray-200/80 bg-white p-5 shadow-sm">
-          <h2 className="font-semibold text-gray-900">Actividad reciente</h2>
-          <p className="mt-1 text-xs text-gray-400">Eventos locales del sistema</p>
-          <div className="mt-5 space-y-4">
-            {[
-              ['Infraestructura preparada', 'Backend disponible', 'Ahora'],
-              ['Conexión configurada', 'Cliente API inicializado', 'Hace 5 min'],
-              ['Entorno iniciado', 'Dashboard demostrativo creado', 'Hoy'],
-            ].map(([title, detail, time]) => (
-              <div key={title} className="flex gap-3">
-                <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-leaf" />
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-gray-800">{title}</p>
-                  <p className="mt-0.5 text-xs text-gray-400">{detail}</p>
-                </div>
-                <span className="ml-auto whitespace-nowrap text-xs text-gray-400">{time}</span>
+        <Panel title="Alertas vigentes" subtitle="Avisos de demostración" className="xl:col-span-4">
+          <div className="rounded-control border border-alert/20 bg-alert-soft/40 p-4">
+            <div className="flex items-center justify-between gap-3">
+              <StatusBadge status="alert">Ejemplo DEMO</StatusBadge>
+              <span className="text-xs text-muted">Simulado</span>
+            </div>
+            <div className="mt-4 flex items-start gap-3">
+              <span className="rounded-control bg-alert-soft p-2 text-alert">
+                <TriangleAlert aria-hidden="true" className="h-5 w-5" strokeWidth={1.8} />
+              </span>
+              <div>
+                <h3 className="text-sm font-semibold text-content">Lluvia intensa en las próximas horas</h3>
+                <p className="mt-1 text-sm leading-5 text-secondary">
+                  Ejemplo de interfaz; no corresponde a un aviso oficial.
+                </p>
               </div>
-            ))}
+            </div>
           </div>
-        </article>
+          <div className="mt-4 border-t border-border pt-4">
+            <p className="text-xs font-medium text-secondary">Niveles de alerta</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <StatusBadge status="success">Normal</StatusBadge>
+              <StatusBadge status="watch">Vigilancia</StatusBadge>
+              <StatusBadge status="alert">Alerta</StatusBadge>
+              <StatusBadge status="danger">Peligro</StatusBadge>
+            </div>
+          </div>
+        </Panel>
       </section>
 
-      <section className="grid gap-5 md:grid-cols-2">
-        <article className="rounded-xl border border-amber-200 bg-amber-50/70 p-5">
-          <div className="flex items-start gap-3">
-            <div className="rounded-lg bg-amber-100 p-2.5 text-amber-700">
-              <TriangleAlert className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-amber-700">Alerta demostrativa</p>
-              <h2 className="mt-1 font-semibold text-gray-900">Lluvia intensa en las próximas horas</h2>
-              <p className="mt-2 text-sm leading-6 text-gray-600">
-                Ejemplo de notificación para validar la interfaz. No corresponde a una alerta oficial.
-              </p>
-            </div>
-          </div>
-        </article>
+      <section className="grid gap-5 xl:grid-cols-12">
+        <Panel title="Cobertura territorial" subtitle="Mapa disponible cuando se conecten capas geográficas" className="xl:col-span-7">
+          <EmptyState
+            icon={Map}
+            title="Sin capas cartográficas"
+            description="Todavía no hay información geoespacial cargada para mostrar estaciones, zonas agrícolas o límites distritales."
+            className="min-h-56"
+          />
+        </Panel>
 
-        <article className="rounded-xl border border-gray-200/80 bg-white p-5 shadow-sm">
-          <div className="flex items-start gap-3">
-            <div className="rounded-lg bg-mint p-2.5 text-leaf">
-              <MapPin className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-leaf">Cobertura regional</p>
-              <h2 className="mt-1 font-semibold text-gray-900">Ayacucho y distritos agrícolas</h2>
-              <p className="mt-2 text-sm leading-6 text-gray-600">
-                Próximo paso: mostrar estaciones, cultivos y áreas de interés con datos geoespaciales reales.
-              </p>
-            </div>
-          </div>
-        </article>
+        <Panel title="Actividad reciente" subtitle="Eventos locales del sistema" className="xl:col-span-5">
+          <ol className="space-y-5">
+            {activity.map(([title, detail, time], index) => (
+              <li key={title} className="flex gap-3">
+                <span className={`mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-badge text-[10px] font-semibold ${index === 0 ? 'bg-primary-soft text-primary' : 'bg-app text-muted'}`}>
+                  {index + 1}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-content">{title}</p>
+                  <p className="mt-0.5 text-xs text-muted">{detail}</p>
+                </div>
+                <time className="whitespace-nowrap pt-0.5 text-xs text-muted">{time}</time>
+              </li>
+            ))}
+          </ol>
+        </Panel>
       </section>
     </div>
   )
