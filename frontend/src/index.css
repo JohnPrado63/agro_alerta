@@ -25,6 +25,12 @@ body {
   @apply m-0 min-h-screen bg-app font-sans text-content antialiased;
 }
 
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
 button,
 input,
 select {
