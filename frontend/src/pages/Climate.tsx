@@ -19,7 +19,7 @@ const tooltipStyle = {
 
 function ChartFrame({ children, label, tone }: { children: React.ReactNode; label: string; tone: string }) {
   return (
-    <div className={`climate-plot-frame h-72 min-w-0 overflow-hidden rounded-panel border p-3 shadow-panel sm:h-80 sm:p-4 ${tone}`} role="img" aria-label={label}>
+    <div className={`data-plot-frame h-72 min-w-0 overflow-hidden rounded-panel border p-3 shadow-panel sm:h-80 sm:p-4 ${tone}`} role="img" aria-label={label}>
       <ResponsiveContainer width="100%" height="100%">{children}</ResponsiveContainer>
     </div>
   )
@@ -54,7 +54,7 @@ export default function Climate() {
       </section>
 
       <section className="grid gap-5 xl:grid-cols-2">
-        <Panel title="Temperatura" subtitle="Serie semanal · °C" action={<ChartActions />} className="climate-chart-panel climate-chart-panel-temperature">
+        <Panel title="Temperatura" subtitle="Serie semanal · °C" action={<ChartActions />} className="data-panel data-panel-temperature">
           <ChartFrame
             label="Gráfico demostrativo de temperatura durante siete días"
             tone="border-temperature/40 bg-gradient-to-br from-orange-50/90 via-surface to-surface"
@@ -90,7 +90,7 @@ export default function Climate() {
           </ChartFrame>
         </Panel>
 
-        <Panel title="Precipitación" subtitle="Valores por día · mm" action={<ChartActions />} className="climate-chart-panel climate-chart-panel-precipitation">
+        <Panel title="Precipitación" subtitle="Valores por día · mm" action={<ChartActions />} className="data-panel data-panel-precipitation">
           <ChartFrame
             label="Gráfico demostrativo de precipitación durante siete días"
             tone="border-precipitation/40 bg-gradient-to-br from-blue-50/90 via-surface to-surface"
@@ -123,7 +123,7 @@ export default function Climate() {
           </ChartFrame>
         </Panel>
 
-        <Panel title="Humedad relativa" subtitle="Serie semanal · %" action={<ChartActions />} className="climate-chart-panel climate-chart-panel-humidity">
+        <Panel title="Humedad relativa" subtitle="Serie semanal · %" action={<ChartActions />} className="data-panel data-panel-humidity">
           <ChartFrame
             label="Gráfico demostrativo de humedad relativa durante siete días"
             tone="border-humidity/40 bg-gradient-to-br from-teal-50/90 via-surface to-surface"

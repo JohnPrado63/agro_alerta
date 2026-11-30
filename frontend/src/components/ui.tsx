@@ -110,7 +110,7 @@ export function MetricCard({ label, value, detail, icon: Icon, variable = 'prima
   const [, numericValue, unit] = value.match(/^([\d.]+)\s*(.*)$/) ?? []
 
   return (
-    <article className="min-w-0 rounded-panel border border-border bg-surface p-5 shadow-panel">
+    <article className="metric-card min-w-0 rounded-panel border border-border bg-surface p-5 shadow-panel">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm font-medium text-secondary">{label}</p>
