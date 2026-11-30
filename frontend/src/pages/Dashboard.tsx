@@ -103,8 +103,8 @@ export default function Dashboard() {
               <span className="text-xs text-muted">Simulado</span>
             </div>
             <div className="mt-4 flex items-start gap-3">
-              <span className="rounded-control bg-alert-soft p-2 text-alert">
-                <TriangleAlert aria-hidden="true" className="h-5 w-5" strokeWidth={1.8} />
+              <span className="rounded-control bg-alert-soft p-2.5 text-alert">
+                <TriangleAlert aria-hidden="true" className="h-6 w-6" strokeWidth={1.8} />
               </span>
               <div>
                 <h3 className="text-base font-semibold text-content">Lluvia intensa en las próximas horas</h3>
@@ -137,17 +137,17 @@ export default function Dashboard() {
         </Panel>
 
         <Panel title="Actividad reciente" subtitle="Eventos locales del sistema" className="data-panel data-panel-activity xl:col-span-5">
-          <ol className="space-y-5">
+          <ol className="relative space-y-5 before:absolute before:bottom-2 before:left-3.5 before:top-2 before:w-px before:bg-border">
             {activity.map(([title, detail, time], index) => (
-              <li key={title} className="flex gap-3">
-                <span className={`mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-badge text-[10px] font-semibold ${index === 0 ? 'bg-primary-soft text-primary' : 'bg-app text-muted'}`}>
+              <li key={title} className="relative flex gap-3">
+                <span className={`z-10 mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-badge border-2 border-surface text-[11px] font-bold shadow-sm ${index === 0 ? 'bg-primary-soft text-primary' : 'bg-app text-muted'}`}>
                   {index + 1}
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="text-base font-semibold text-content">{title}</p>
                   <p className="mt-0.5 text-sm text-muted">{detail}</p>
                 </div>
-                <time className="whitespace-nowrap pt-0.5 text-sm text-muted">{time}</time>
+                <time className="whitespace-nowrap rounded-badge bg-app px-2 py-1 text-xs font-medium text-secondary">{time}</time>
               </li>
             ))}
           </ol>

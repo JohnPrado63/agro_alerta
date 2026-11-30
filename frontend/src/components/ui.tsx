@@ -71,7 +71,7 @@ export function ChartActions() {
         aria-label="Periodo del gráfico"
         disabled
         title="El periodo se podrá elegir al conectar una fuente de datos"
-        className="h-9 rounded-control border border-border bg-app px-2.5 text-xs font-medium text-secondary disabled:cursor-not-allowed disabled:opacity-80"
+        className="h-10 rounded-control border border-border bg-surface px-3 text-sm font-semibold text-content shadow-sm disabled:cursor-not-allowed disabled:opacity-90"
       >
         <option>7 días</option>
       </select>
@@ -80,7 +80,7 @@ export function ChartActions() {
         disabled
         aria-label="Exportar gráfico"
         title="La exportación estará disponible con datos conectados"
-        className="rounded-control border border-border p-2 text-muted disabled:cursor-not-allowed disabled:opacity-60"
+        className="rounded-control border border-border bg-surface p-2.5 text-primary shadow-sm transition hover:bg-app disabled:cursor-not-allowed disabled:text-muted disabled:opacity-90"
       >
         <Download aria-hidden="true" className="h-4 w-4" />
       </button>
@@ -106,11 +106,21 @@ const variableStyles = {
   watch: 'bg-watch-soft text-watch',
 }
 
+const metricAccentStyles = {
+  temperature: 'before:bg-temperature',
+  precipitation: 'before:bg-precipitation',
+  humidity: 'before:bg-humidity',
+  wind: 'before:bg-wind',
+  frost: 'before:bg-frost',
+  primary: 'before:bg-primary',
+  watch: 'before:bg-watch',
+}
+
 export function MetricCard({ label, value, detail, icon: Icon, variable = 'primary' }: MetricCardProps) {
   const [, numericValue, unit] = value.match(/^([\d.]+)\s*(.*)$/) ?? []
 
   return (
-    <article className="metric-card min-w-0 rounded-panel border border-border bg-surface p-5 shadow-panel">
+    <article className={`metric-card relative min-w-0 overflow-hidden rounded-panel border border-border bg-surface p-5 shadow-panel before:absolute before:inset-x-0 before:top-0 before:h-1 ${metricAccentStyles[variable]}`}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm font-medium text-secondary">{label}</p>
@@ -119,8 +129,8 @@ export function MetricCard({ label, value, detail, icon: Icon, variable = 'prima
             {unit && <span className="text-sm font-medium text-muted">{unit}</span>}
           </p>
         </div>
-        <span className={`rounded-control p-2.5 ${variableStyles[variable]}`}>
-          <Icon aria-hidden="true" className="h-5 w-5" strokeWidth={1.8} />
+        <span className={`rounded-control p-4 ${variableStyles[variable]}`}>
+          <Icon aria-hidden="true" className="h-8 w-8" strokeWidth={1.8} />
         </span>
       </div>
       <p className="mt-3 text-xs leading-5 text-muted">{detail}</p>
