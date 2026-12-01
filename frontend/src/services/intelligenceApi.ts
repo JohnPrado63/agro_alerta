@@ -2,7 +2,7 @@ import axios from "axios";
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || "http://localhost:8000/api/v1",
-  timeout: 15000,
+  timeout: 20000,
 });
 
 export interface HorizonteHelada {
@@ -19,7 +19,7 @@ export interface PrediccionIntegralResponse {
     estacion_referencia: string;
     altitud_msnm: number;
     fecha_base: string;
-    modo_simulacion: boolean;
+    modo_simulacion?: boolean;
   };
   pronostico_heladas: {
     "+1d": HorizonteHelada;
@@ -67,4 +67,6 @@ export const intelligenceApi = {
   getDatasets: () => api.get("/datasets").then((r) => r.data.datasets),
   getUrlExportarCsv: (estacionId: string) =>
     `${api.defaults.baseURL}/reportes/exportar?estacion_id=${estacionId}`,
+  getSyncStatus: () => api.get("/sync-status").then((r) => r.data),
+  triggerSync: () => api.post("/sync").then((r) => r.data),
 };

@@ -14,6 +14,7 @@ import {
   MapPin,
   MapPinned,
   Printer,
+  RefreshCw,
   Search,
   SlidersHorizontal,
   Sprout,
@@ -983,14 +984,43 @@ function DatasetsWorkspace() {
       estandar_qc: string
     }>
   >([])
+  const [syncInfo, setSyncInfo] = useState<{
+    hora_programada: string
+    proxima_ejecucion: string
+  } | null>(null)
+  const [syncMsg, setSyncMsg] = useState<string | null>(null)
+  const [syncing, setSyncing] = useState(false)
   const [loading, setLoading] = useState(true)
 
-  useEffect(() => {
-    intelligenceApi
-      .getDatasets()
-      .then((res) => setDatasets(res))
+  const cargarTodo = () => {
+    setLoading(true)
+    Promise.all([intelligenceApi.getDatasets(), intelligenceApi.getSyncStatus()])
+      .then(([ds, st]) => {
+        setDatasets(ds)
+        setSyncInfo(st)
+      })
       .finally(() => setLoading(false))
+  }
+
+  useEffect(() => {
+    cargarTodo()
   }, [])
+
+  const handleSyncNow = async () => {
+    setSyncing(true)
+    setSyncMsg(null)
+    try {
+      const res = await intelligenceApi.triggerSync()
+      setSyncMsg(
+        `Sincronización completada hasta ${res.fecha_cierre_sinoptico}: ${res.registros_procesados} registros validados (${(res.fuentes_utilizadas || []).join(', ') || 'al día'}).`,
+      )
+      cargarTodo()
+    } catch {
+      setSyncMsg('No se pudo completar la sincronización remota en este momento.')
+    } finally {
+      setSyncing(false)
+    }
+  }
 
   const totalValidos = datasets.reduce((acc, d) => acc + d.dias_validos_omm, 0)
   const totalCalendario = datasets.reduce((acc, d) => acc + d.total_dias_calendario, 0)
@@ -1006,20 +1036,41 @@ function DatasetsWorkspace() {
           <p className="mt-1 text-xs text-muted">De {totalCalendario.toLocaleString('es-PE')} días calendario</p>
         </div>
         <div className="rounded-panel border border-border bg-surface p-4 shadow-panel">
-          <p className="text-xs font-medium text-secondary">Protocolo de control de calidad</p>
-          <p className="mt-1 text-lg font-bold text-primary">WMO-No. 488 & 1203</p>
-          <p className="mt-1 text-xs text-muted">Coherencia térmica Tmin &lt; Tmax y regla &lt;20% faltantes</p>
+          <p className="text-xs font-medium text-secondary">Ingesta automática diaria</p>
+          <p className="mt-1 text-lg font-bold text-primary">
+            {syncInfo?.hora_programada ?? '07:30 America/Lima'}
+          </p>
+          <p className="mt-1 text-xs text-muted">
+            Próxima ejecución: {syncInfo?.proxima_ejecucion ?? 'Programada'}
+          </p>
         </div>
         <div className="rounded-panel border border-border bg-surface p-4 shadow-panel">
           <p className="text-xs font-medium text-secondary">Fuentes oficiales integradas</p>
-          <p className="mt-1 text-lg font-bold text-content">SENAMHI + DRA Ayacucho</p>
-          <p className="mt-1 text-xs text-muted">5 estaciones meteorológicas y 115 distritos</p>
+          <p className="mt-1 text-lg font-bold text-content">SENAMHI + Respaldo Satelital</p>
+          <p className="mt-1 text-xs text-muted">Control físico WMO-No. 488 en PostgreSQL</p>
         </div>
       </div>
 
+      {syncMsg && (
+        <div className="rounded-control border border-primary/40 bg-primary-soft/40 px-4 py-3 text-xs font-medium text-content">
+          {syncMsg}
+        </div>
+      )}
+
       <Panel
         title="Catálogo de datasets validados"
-        subtitle="Series meteorológicas SENAMHI auditadas y listas para descarga en formato CSV"
+        subtitle="Series meteorológicas auditadas en PostgreSQL y listas para descarga CSV"
+        action={
+          <button
+            type="button"
+            onClick={handleSyncNow}
+            disabled={syncing}
+            className="inline-flex items-center gap-2 rounded-control bg-primary px-3.5 py-2 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-60"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
+            {syncing ? 'Sincronizando SENAMHI...' : 'Sincronizar ahora (SENAMHI / Open-Meteo)'}
+          </button>
+        }
       >
         <div className="overflow-x-auto">
           <table className="w-full min-w-[820px] text-left text-sm">

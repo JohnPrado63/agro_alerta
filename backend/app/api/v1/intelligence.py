@@ -1,77 +1,81 @@
 from typing import Optional
-from fastapi import APIRouter, HTTPException, Query
-from fastapi.responses import StreamingResponse
-from app.services.ml_engine import engine
 
-router = APIRouter(tags=["AgroAlerta Inteligencia & Clima"])
+from fastapi import APIRouter, Query
+from fastapi.responses import PlainTextResponse
+
+from app.services.ml_engine import ml_engine
+from app.services.weather_ingestion import get_sync_status, sync_all_stations
+
+router = APIRouter(tags=["Inteligencia Agroclimática"])
 
 
 @router.get("/dashboard")
-def endpoint_dashboard():
-    return engine.get_dashboard()
+def get_dashboard():
+    return ml_engine.get_dashboard_summary()
 
 
 @router.get("/monitoreo/{estacion_id}")
-def endpoint_monitoreo(estacion_id: str, dias: int = Query(30, ge=7, le=365)):
-    try:
-        return engine.get_climate_monitoring(estacion_id=estacion_id, dias=dias)
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+def get_monitoreo(estacion_id: str, dias: int = Query(30, ge=7, le=365)):
+    return ml_engine.get_monitoreo_estacion(estacion_id, dias)
 
 
 @router.get("/alertas")
-def endpoint_alertas():
-    return {"alertas": engine.get_active_alerts()}
+def get_alertas():
+    return {"alertas": ml_engine.get_alertas_activas()}
 
 
 @router.get("/mapa")
-def endpoint_mapa():
-    return engine.get_agricultural_map()
+def get_mapa():
+    return ml_engine.get_datos_mapa()
 
 
 @router.get("/prediccion/integral")
-def endpoint_prediccion_integral(
-    distrito: str = Query(..., description="Ej. LOS MOROCHUCOS, CHIARA, PUQUIO, VILCAS HUAMAN"),
-    cultivo: str = Query("PAPA", description="PAPA, MAIZ AMILACEO, QUINUA, CEBADA, TRIGO, HABA"),
-    tmin_simulada: Optional[float] = Query(None, description="Simulación interactiva de Tmin actual (°C)"),
-    hr_simulada: Optional[float] = Query(None, description="Simulación interactiva de HR actual (%)"),
+def get_prediccion(
+    distrito: str = Query(..., description="Nombre del distrito en Ayacucho"),
+    provincia: Optional[str] = Query(None),
+    cultivo: str = Query("PAPA"),
+    tmin_simulada: Optional[float] = Query(None),
+    hr_simulada: Optional[float] = Query(None),
 ):
-    try:
-        return engine.predict_integral(
-            distrito=distrito,
-            cultivo=cultivo,
-            tmin_simulada=tmin_simulada,
-            hr_simulada=hr_simulada,
-        )
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    except KeyError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+    return ml_engine.predecir_integral(
+        distrito=distrito,
+        provincia=provincia,
+        cultivo=cultivo,
+        tmin_simulada=tmin_simulada,
+        hr_simulada=hr_simulada,
+    )
 
 
 @router.get("/prediccion/metricas")
-def endpoint_metricas_modelos():
-    return engine.get_model_metrics()
+def get_metricas_modelos():
+    return ml_engine.get_metricas_modelos()
 
 
 @router.get("/gestion-agricola")
-def endpoint_gestion_agricola(provincia: Optional[str] = Query(None)):
-    return engine.get_agricultural_management(provincia=provincia)
+def get_gestion_agricola(provincia: Optional[str] = Query(None)):
+    return ml_engine.get_gestion_agricola()
 
 
 @router.get("/datasets")
-def endpoint_datasets():
-    return {"datasets": engine.get_datasets_audit()}
+def get_datasets():
+    return {"datasets": ml_engine.get_catalogo_datasets()}
 
 
-@router.get("/reportes/exportar")
-def endpoint_exportar_reporte(estacion_id: str = Query("000665")):
-    try:
-        buf = engine.export_csv_buffer(estacion_id=estacion_id)
-        return StreamingResponse(
-            iter([buf.getvalue()]),
-            media_type="text/csv",
-            headers={"Content-Disposition": f"attachment; filename=agroalerta_omm_{estacion_id}.csv"},
-        )
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+@router.get("/reportes/exportar", response_class=PlainTextResponse)
+def exportar_csv(estacion_id: str = Query(...)):
+    csv_data = ml_engine.exportar_csv_estacion(estacion_id)
+    return PlainTextResponse(
+        content=csv_data,
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="senamhi_{estacion_id}_omm.csv"'},
+    )
+
+
+@router.get("/sync-status")
+def sync_status():
+    return get_sync_status()
+
+
+@router.post("/sync")
+async def trigger_sync():
+    return await sync_all_stations(motivo="MANUAL_USUARIO")
