@@ -99,20 +99,87 @@ El backend ejecuta un planificador asíncrono (`weather_ingestion.py`) cada mañ
 agro_alerta/
 ├── backend/
 │   ├── app/
-│   │   ├── api/v1/intelligence.py       # Endpoints REST agroclimáticos, predicción y sync
-│   │   ├── services/ml_engine.py        # Motor de inferencia FAO-56, heladas y campaña
-│   │   ├── services/weather_ingestion.py# Scraper SENAMHI, respaldo Open-Meteo y scheduler 07:30
-│   │   └── main.py                      # Inicialización FastAPI, lifespan y CORS
+│   │   ├── api/v1/intelligence.py        # Endpoints REST agroclimáticos, predicción y sync
+│   │   ├── services/ml_engine.py         # Motor de inferencia FAO-56, heladas y campaña
+│   │   ├── services/weather_ingestion.py # Scraper SENAMHI, respaldo Open-Meteo y scheduler 07:30
+│   │   └── main.py                       # Inicialización FastAPI, lifespan y CORS
 │   ├── Dockerfile
 │   └── requirements.txt
 ├── frontend/
 │   ├── src/
-│   │   ├── pages/Dashboard.tsx          # Panel ejecutivo regional
-│   │   ├── pages/Climate.tsx            # Monitoreo diario e índices WMO-No. 1203
-│   │   ├── pages/ModulePlaceholder.tsx  # Mapa, Alertas, Predictivo, Prescriptivo, Datasets, Agrícola, Reportes
-│   │   └── services/intelligenceApi.ts  # Cliente Axios tipado
+│   │   ├── pages/Dashboard.tsx           # Panel ejecutivo regional
+│   │   ├── pages/Climate.tsx             # Monitoreo diario e índices WMO-No. 1203
+│   │   ├── pages/ModulePlaceholder.tsx   # Mapa, Alertas, Predictivo, Prescriptivo, Datasets, Agrícola, Reportes
+│   │   └── services/intelligenceApi.ts   # Cliente Axios tipado
 │   ├── Dockerfile
 │   └── nginx.conf
 ├── intelligence/
-│   └── artifacts/                       # Modelos calibrados (.joblib), series (.parquet) y reglas (.json)
-└── docker-compose.yml                   # Orquestación de db (PostGIS), backend y frontend
+│   └── artifacts/                        # Modelos calibrados (.joblib), series (.parquet) y reglas (.json)
+└── docker-compose.yml                    # Orquestación de db (PostGIS), backend y frontend
+
+
+7. Instalación y Ejecución del Sistema
+Requisitos Previos
+Docker Desktop (con Docker Compose v2) y Git + Git LFS (para descargar los artefactos entrenados .joblib).
+
+Puertos locales disponibles: 5173 (Frontend), 8000 (Backend API) y 5432 (PostgreSQL/PostGIS).
+
+Ejecución Rápida con Docker Compose (Recomendado)
+Clonar el repositorio:
+
+Bash
+git clone [https://github.com/](https://github.com/)<TU_USUARIO>/agro_alerta.git
+cd agro_alerta
+Construir y levantar todos los servicios en segundo plano:
+
+Bash
+docker compose up -d --build
+Al iniciar por primera vez, el backend crea automáticamente las tablas en PostgreSQL, carga el histórico validado de SENAMHI y activa el planificador diario de las 07:30 a. m..
+
+Acceder a la plataforma:
+
+Aplicación Web: http://localhost:5173
+
+Documentación Interactiva API (Swagger): http://localhost:8000/docs
+
+Estado del sistema: http://localhost:8000/api/v1/health
+
+Comandos útiles de administración Docker:
+
+Bash
+# Ejecutar sincronización inmediata de datos SENAMHI / Open-Meteo
+curl -X POST http://localhost:8000/api/v1/sync
+
+# Ver registros del backend en tiempo real
+docker compose logs -f backend
+
+# Detener los contenedores al finalizar
+docker compose down
+8. Flujo de Trabajo con Git (Clonar y Subir Cambios)
+Dado que el modelo calibrado multi-horizonte (intelligence/artifacts/modelo_heladas_calibrado_1_3d.joblib) supera los 100 MB, el repositorio utiliza Git LFS para versionar los artefactos .joblib.
+
+Para clonar el proyecto en otra máquina (con todos los modelos):
+Bash
+git lfs install
+git clone [https://github.com/](https://github.com/)<TU_USUARIO>/agro_alerta.git
+cd agro_alerta
+git lfs pull
+Para guardar y subir nuevos cambios al repositorio (push):
+Bash
+# 1. Verificar archivos modificados y rastreo de modelos
+git status
+
+# 2. Preparar los cambios
+git add .
+
+# 3. Crear commit descriptivo
+git commit -m "Actualiza modelos agroclimaticos, ingesta diaria y vistas operativas"
+
+# 4. Subir cambios y objetos LFS a la rama principal
+git push -u origin main
+9. Conclusiones y Alcance Operativo
+Integración efectiva ciencia–ingeniería: La combinación de estándares meteorológicos internacionales (WMO-No. 488 / 1203), variables psicrométricas FAO-56 y modelos de ensamble calibrados permite anticipar eventos de helada en Ayacucho con alta capacidad discriminante (ROC-AUC 0.956 a 24 horas).
+
+Continuidad operativa garantizada: El esquema híbrido de ingesta diaria (portal SENAMHI + respaldo satelital Open-Meteo en PostgreSQL) asegura que la plataforma mantenga sus series actualizadas de forma autónoma sin intervención manual.
+
+Soporte a la decisión: AgroAlerta constituye una herramienta técnica de apoyo para gobiernos locales, agencias agrarias y productores; no sustituye los avisos meteorológicos oficiales emitidos por SENAMHI ni las evaluaciones de campo de los especialistas agrónomos.
