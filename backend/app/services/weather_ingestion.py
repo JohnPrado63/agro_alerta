@@ -19,12 +19,12 @@ ARTIFACTS_DIR = Path(os.getenv("ARTIFACTS_DIR", "/intelligence/artifacts"))
 
 
 def get_sync_db_url() -> str:
-    raw = os.getenv("DATABASE_URL", "postgresql://postgres:postgres@db:5432/agroalerta")
-    if raw.startswith("postgres://"):
-        raw = raw.replace("postgres://", "postgresql://", 1)
-    return raw.replace("postgresql+asyncpg://", "postgresql://")
-
-
+    raw_db_url = os.getenv("DATABASE_URL", "postgresql+psycopg://agroalerta:agroalerta@db:5432/agroalerta")
+    if raw_db_url.startswith("postgres://"):
+        raw_db_url = raw_db_url.replace("postgres://", "postgresql+psycopg://", 1)
+    elif raw_db_url.startswith("postgresql://"):
+        raw_db_url = raw_db_url.replace("postgresql://", "postgresql+psycopg://", 1)
+    return raw_db_url
 engine = create_engine(get_sync_db_url(), pool_pre_ping=True)
 
 

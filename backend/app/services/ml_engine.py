@@ -193,11 +193,11 @@ class AgroIntelligenceEngine:
         return {
             "fecha_actualizacion": fecha_max,
             "kpis": {
-                "total_estaciones": len(ESTACIONES_META),
+                "total_estaciones": len(self.estaciones),
                 "total_distritos": 115,
-                "completitud_omm_pct": completitud_global,
-                "registros_validos": total_validos,
-                "alertas_activas": alertas_activas,
+                "completitud_omm_pct": completitud,
+                "registros_validos": len(self.obs_diaria),
+                "alertas_activas": activas_count,
                 "roc_auc_heladas_24h": 0.956,
             },
             "serie_regional_14d": serie_14d,
