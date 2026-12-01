@@ -1,0 +1,74 @@
+{
+  "PAPA": {
+    "umbral_helada_c": 0.0,
+    "etapas_criticas": [
+      "Emergencia",
+      "Floración / Tuberización"
+    ],
+    "acciones": {
+      "HELADA_ALTO": "Aplicar riego ligero por aspersión o surco antes del anochecer (el suelo húmedo libera calor latente). Realizar aporque alto para proteger estolones y aplicar bioestimulantes foliares a base de aminoácidos 24h antes.",
+      "SEQUIA_ALTO": "Postergar siembra hasta confirmar humedad acumulada >=20 mm en 3 días. Priorizar variedades nativas tolerantes y fraccionar la fertilización nitrogenada.",
+      "LLUVIA_INTENSA": "Habilitar y limpiar canales de drenaje en cabecera de parcela para evitar pudrición radicular y rancha (Phytophthora infestans)."
+    }
+  },
+  "MAIZ AMILACEO": {
+    "umbral_helada_c": 1.0,
+    "etapas_criticas": [
+      "Emergencia",
+      "Floración / Llenado de grano"
+    ],
+    "acciones": {
+      "HELADA_ALTO": "Ejecutar riego nocturno preventivo en parcelas con disponibilidad hídrica y evitar labores de deshierbo o remoción de suelo durante días con alerta.",
+      "SEQUIA_ALTO": "Retrasar la siembra en secano; no aplicar la segunda dosis de urea hasta que el SPI-3 retorne a rango normal (>-1.0).",
+      "LLUVIA_INTENSA": "Verificar desagües en terrenos planos para evitar asfixia radicular en etapa vegetativa."
+    }
+  },
+  "QUINUA": {
+    "umbral_helada_c": -2.0,
+    "etapas_criticas": [
+      "Ramificación",
+      "Panojamiento / Grano lechoso"
+    ],
+    "acciones": {
+      "HELADA_ALTO": "Aunque la quinua tolera hasta -2 °C en fase vegetativa, en grano lechoso se recomienda riego ligero vespertino y uso de coberturas o humo controlado en bordes.",
+      "SEQUIA_ALTO": "Cultivo rústico recomendado como alternativa de menor riesgo financiero frente al maíz ante pronóstico de déficit hídrico.",
+      "LLUVIA_INTENSA": "Asegurar drenaje superficial para prevenir mildiu (Peronospora variabilis) y germinación en panoja."
+    }
+  },
+  "CEBADA": {
+    "umbral_helada_c": -1.0,
+    "etapas_criticas": [
+      "Espigado",
+      "Floración"
+    ],
+    "acciones": {
+      "HELADA_ALTO": "Evitar fertilización nitrogenada tardía que vuelve suculentos los tejidos; aplicar riego de auxilio si coincide con espigado.",
+      "SEQUIA_ALTO": "Priorizar variedades precoces de ciclo corto y densidad de siembra ajustada.",
+      "LLUVIA_INTENSA": "Monitorear acame (tumbado de tallos) y mejorar drenaje perimetral."
+    }
+  },
+  "TRIGO": {
+    "umbral_helada_c": -1.0,
+    "etapas_criticas": [
+      "Encañado",
+      "Espigado / Floración"
+    ],
+    "acciones": {
+      "HELADA_ALTO": "Mantener humedad óptima en suelo mediante riego ligero previo a madrugadas despejadas con punto de rocío < 0 °C.",
+      "SEQUIA_ALTO": "Diferir fecha de siembra dentro de la ventana recomendada por la DRA Ayacucho hasta estabilización de lluvias.",
+      "LLUVIA_INTENSA": "Vigilar incidencia de roya amarilla tras periodos de alta humedad relativa (>85%)."
+    }
+  },
+  "HABA": {
+    "umbral_helada_c": 0.0,
+    "etapas_criticas": [
+      "Floración",
+      "Formación de vainas"
+    ],
+    "acciones": {
+      "HELADA_ALTO": "Riego preventivo al atardecer y aplicación foliar de potasio/algas marinas para fortalecer paredes celulares.",
+      "SEQUIA_ALTO": "Evitar siembra en laderas secas sin riego suplementario; el estrés hídrico en floración provoca caída masiva de flores.",
+      "LLUVIA_INTENSA": "Limpiar surcos de evacuación para prevenir mancha chocolate (Botrytis fabae)."
+    }
+  }
+}
