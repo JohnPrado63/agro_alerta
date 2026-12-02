@@ -1,13 +1,18 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
+  Activity,
+  AlertCircle,
   ArrowRight,
   Database,
-  Loader2,
   MapPin,
+  Mountain,
   Radio,
+  RefreshCw,
   ShieldCheck,
+  ThermometerSun,
   TriangleAlert,
+  type LucideIcon,
 } from 'lucide-react'
 import {
   Area,
@@ -23,6 +28,7 @@ import { MetricCard, PageHeader, Panel, StatusBadge } from '../components/ui'
 import { intelligenceApi } from '../services/intelligenceApi'
 
 type DashboardData = {
+  fecha_actualizacion: string
   kpis: {
     estaciones_monitoreadas: number
     distritos_cubiertos: number
@@ -52,6 +58,11 @@ type DashboardData = {
 }
 
 const axisTick = { fontSize: 12, fill: '#4B5563', fontWeight: 500 }
+const numberFormat = new Intl.NumberFormat('en-US')
+const percentFormat = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})
 const tooltipStyle = {
   border: '1px solid #E5E7EB',
   borderRadius: '12px',
@@ -65,29 +76,113 @@ function getBadgeStatus(nivel: string): 'success' | 'watch' | 'danger' {
   return 'success'
 }
 
+type DashboardPanelTone = 'temperature' | 'frost' | 'coverage' | 'models'
+
+function DashboardPanelHeading({
+  icon: Icon,
+  tone,
+  children,
+}: {
+  icon: LucideIcon
+  tone: DashboardPanelTone
+  children: string
+}) {
+  return (
+    <span className={`dashboard-panel-heading dashboard-panel-heading-${tone}`}>
+      <span className="dashboard-panel-heading-icon">
+        <Icon aria-hidden="true" className="h-4 w-4" />
+      </span>
+      <span>{children}</span>
+    </span>
+  )
+}
+
 export default function Dashboard() {
   const [data, setData] = useState<DashboardData | null>(null)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
 
-  useEffect(() => {
-    intelligenceApi
-      .getDashboard()
-      .then((res) => setData(res))
-      .finally(() => setLoading(false))
+  const loadDashboard = useCallback(async () => {
+    setLoading(true)
+    setError(false)
+    try {
+      setData(await intelligenceApi.getDashboard())
+    } catch (cause) {
+      console.error('No se pudo cargar el resumen agroclimático.', cause)
+      setError(true)
+    } finally {
+      setLoading(false)
+    }
   }, [])
 
-  if (loading || !data) {
+  useEffect(() => {
+    void loadDashboard()
+  }, [loadDashboard])
+
+  const pageHeader = (
+    <div className="dashboard-page-header">
+      <PageHeader
+        eyebrow="Panel general · Ayacucho"
+        title="Resumen agroclimático"
+        description="Monitoreo regional consolidado, control de calidad de observaciones y alerta temprana de heladas."
+        updatedAt={
+          data
+            ? new Intl.DateTimeFormat('es-PE', {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric',
+                timeZone: 'UTC',
+              }).format(new Date(`${data.fecha_actualizacion}T00:00:00Z`))
+            : undefined
+        }
+      />
+    </div>
+  )
+
+  if (loading && !data) {
+    return (
+      <div className="space-y-6" aria-busy="true">
+        {pageHeader}
+        <section
+          aria-label="Indicadores principales"
+          className="dashboard-kpis grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
+        >
+          {['Estaciones', 'Completitud', 'Alertas', 'ROC-AUC'].map((label) => (
+            <div
+              key={label}
+              className="metric-card h-36 animate-pulse rounded-panel border border-border bg-surface p-4"
+              aria-label={`Cargando ${label}`}
+            >
+              <div className="h-4 w-2/3 rounded bg-border" />
+              <div className="mt-5 h-9 w-1/2 rounded bg-primary-soft" />
+              <div className="mt-5 h-3 w-full rounded bg-app" />
+            </div>
+          ))}
+        </section>
+      </div>
+    )
+  }
+
+  if (error || !data) {
     return (
       <div className="space-y-6">
-        <PageHeader
-          eyebrow="Panel general"
-          title="Resumen agroclimático"
-          description="Conectando con estaciones SENAMHI y modelos predictivos de Ayacucho..."
-        />
-        <Panel title="Cargando indicadores regionales..." subtitle="Consultando series validadas OMM">
-          <div className="flex items-center justify-center py-14 text-secondary">
-            <Loader2 className="mr-2 h-5 w-5 animate-spin text-primary" />
-            Sincronizando telemetría y pronósticos de heladas...
+        {pageHeader}
+        <Panel title="No se pudo cargar el dashboard">
+          <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
+            <span className="rounded-control bg-danger-soft p-3 text-danger">
+              <AlertCircle aria-hidden="true" className="h-5 w-5" />
+            </span>
+            <p className="flex-1 text-sm leading-6 text-secondary">
+              No fue posible consultar los indicadores agroclimáticos. Comprueba la conexión con la API e inténtalo nuevamente.
+            </p>
+            <button
+              type="button"
+              onClick={() => void loadDashboard()}
+              className="inline-flex min-h-10 items-center gap-2 rounded-control bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+            >
+              <RefreshCw aria-hidden="true" className="h-4 w-4" />
+              Reintentar
+            </button>
           </div>
         </Panel>
       </div>
@@ -95,7 +190,6 @@ export default function Dashboard() {
   }
 
   const { kpis, serie_regional_14d = [], ultimas_alertas = [] } = data
-  const ultimaFecha = serie_regional_14d.at(-1)?.fecha ?? 'Actualizado'
   const estacionesCount = kpis?.estaciones_monitoreadas ?? 0
   const distritosCount = kpis?.distritos_cubiertos ?? 0
   const completitudPct = kpis?.completitud_global_pct ?? 0
@@ -107,214 +201,264 @@ export default function Dashboard() {
     {
       label: 'Estaciones SENAMHI',
       value: `${estacionesCount} est.`,
-      detail: `Cobertura en ${distritosCount} distritos agrícolas`,
+      detail: `Cobertura en ${numberFormat.format(distritosCount)} distritos agrícolas`,
       icon: Radio,
       variable: 'primary' as const,
     },
     {
       label: 'Completitud OMM',
-      value: `${completitudPct} %`,
-      detail: `${registrosOmm.toLocaleString('es-PE')} registros diarios válidos`,
+      value: `${percentFormat.format(completitudPct)} %`,
+      detail: `${numberFormat.format(registrosOmm)} registros diarios válidos`,
       icon: Database,
       variable: 'humidity' as const,
     },
     {
       label: 'Alertas Helada (+24h)',
       value: `${alertasActivas} act.`,
-      detail: 'Estaciones con riesgo moderado o alto',
+      detail:
+        alertasActivas > 0
+          ? 'Estaciones con riesgo moderado o alto'
+          : 'Sin estaciones con riesgo moderado o alto',
       icon: TriangleAlert,
       variable: alertasActivas > 0 ? ('watch' as const) : ('primary' as const),
     },
     {
-      label: 'Precisión Modelo +24h',
+      label: 'ROC-AUC modelo +24h',
       value: `${(precisionAuc * 100).toFixed(1)} %`,
-      detail: 'ROC-AUC Extra Trees Calibrado',
+      detail: 'Extra Trees calibrado · pronóstico de heladas',
       icon: ShieldCheck,
       variable: 'temperature' as const,
     },
   ]
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        eyebrow="Panel general · Ayacucho"
-        title="Resumen agroclimático"
-        description="Monitoreo regional consolidado con control de calidad WMO-No. 488 y alerta temprana de heladas."
-        updatedAt={`SENAMHI (${ultimaFecha})`}
-      />
+    <div className="space-y-5">
+      {pageHeader}
 
-      <section aria-label="Indicadores principales" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="Indicadores principales" className="dashboard-kpis grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map(({ label, value, detail, icon, variable }) => (
           <MetricCard key={label} label={label} value={value} detail={detail} icon={icon} variable={variable} />
         ))}
       </section>
 
-      <section className="grid gap-5 xl:grid-cols-12">
-        <Panel
-          title="Comportamiento térmico regional (últimos 14 días)"
-          subtitle="Promedio diario de temperatura máxima y mínima en las 5 estaciones de Ayacucho (°C)"
-          className="data-panel data-panel-temperature xl:col-span-8"
-          action={
-            <Link
-              to="/clima"
-              className="inline-flex items-center gap-1.5 rounded-control border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-primary transition hover:bg-app"
-            >
-              Ver detalle por estación
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          }
-        >
-          <div
-            className="data-plot-frame h-72 min-w-0 overflow-hidden rounded-panel border border-temperature/40 bg-gradient-to-br from-orange-50/90 via-surface to-surface p-3 shadow-panel sm:h-80 sm:p-4"
-            role="img"
-            aria-label="Gráfico regional de temperatura máxima y mínima de los últimos 14 días"
-          >
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={serie_regional_14d} margin={{ top: 12, right: 12, left: -16, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="dashboard-tmax" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="var(--chart-temperature)" stopOpacity={0.24} />
-                    <stop offset="95%" stopColor="var(--chart-temperature)" stopOpacity={0.01} />
-                  </linearGradient>
-                  <linearGradient id="dashboard-tmin" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#0284C7" stopOpacity={0.2} />
-                    <stop offset="95%" stopColor="#0284C7" stopOpacity={0.01} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="2 4" vertical={false} />
-                <XAxis
-                  dataKey="fecha"
-                  axisLine={false}
-                  tickLine={false}
-                  tick={axisTick}
-                  tickFormatter={(val: string) => val.slice(5)}
-                />
-                <YAxis unit="°" axisLine={false} tickLine={false} tick={axisTick} domain={['auto', 'auto']} />
-                <Tooltip
-                  contentStyle={tooltipStyle}
-                  labelStyle={{ color: '#6B7280', fontSize: 12, marginBottom: 4 }}
-                  formatter={(value, name) => [`${value ?? ''} °C`, String(name ?? '')]}
-                />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Area
-                  type="monotone"
-                  dataKey="tmax_c"
-                  name="Tmax Promedio"
-                  stroke="var(--chart-temperature)"
-                  strokeWidth={2.5}
-                  fill="url(#dashboard-tmax)"
-                />
-                <Area
-                  type="monotone"
-                  dataKey="tmin_c"
-                  name="Tmin Promedio"
-                  stroke="#0284C7"
-                  strokeWidth={2.5}
-                  fill="url(#dashboard-tmin)"
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </Panel>
-
-        <Panel
-          title="Vigilancia de heladas (+24h)"
-          subtitle="Probabilidad calibrada por estación meteorológica"
-          className="data-panel data-panel-alert xl:col-span-4"
-          action={
-            <Link to="/alertas" className="text-xs font-semibold text-primary hover:underline">
-              Ver boletín
-            </Link>
-          }
-        >
-          <div className="space-y-2.5">
-            {ultimas_alertas.map((al) => (
-              <div
-                key={al.estacion_id}
-                className="flex items-center justify-between gap-2 rounded-control border border-border bg-app px-3.5 py-2.5 shadow-panel"
+      <section className="dashboard-panels-layout">
+        <div className="dashboard-panel-column dashboard-panel-column-main">
+          <Panel
+            title={
+              <DashboardPanelHeading icon={ThermometerSun} tone="temperature">
+                Comportamiento térmico regional (últimos 14 días)
+              </DashboardPanelHeading>
+            }
+            subtitle={`Promedio diario de Tmax y Tmin · ${serie_regional_14d.length} días con datos (°C)`}
+            className="data-panel data-panel-temperature"
+            action={
+              <Link
+                to="/clima"
+                className="inline-flex items-center gap-1.5 rounded-control border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-primary transition hover:bg-app"
               >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-content">{al.estacion_nombre}</p>
-                  <p className="text-xs text-muted">
-                    {al.provincia} · Tmin est. {al.tmin_pronosticada_24h_c} °C
+                Ver detalle por estación
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            }
+          >
+            <div
+              className="data-plot-frame h-64 min-w-0 overflow-hidden rounded-panel border border-border/70 bg-white p-3 sm:h-72 sm:p-4"
+              role="img"
+              aria-label="Gráfico regional de temperatura máxima y mínima de los últimos 14 días"
+            >
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={serie_regional_14d} margin={{ top: 12, right: 12, left: -16, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="dashboard-tmax" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="var(--chart-temperature)" stopOpacity={0.24} />
+                      <stop offset="95%" stopColor="var(--chart-temperature)" stopOpacity={0.01} />
+                    </linearGradient>
+                    <linearGradient id="dashboard-tmin" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#0284C7" stopOpacity={0.2} />
+                      <stop offset="95%" stopColor="#0284C7" stopOpacity={0.01} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="2 4" vertical={false} />
+                  <XAxis
+                    dataKey="fecha"
+                    axisLine={false}
+                    tickLine={false}
+                    tick={axisTick}
+                    tickFormatter={(val: string) => val.slice(5)}
+                  />
+                  <YAxis unit="°" axisLine={false} tickLine={false} tick={axisTick} domain={['auto', 'auto']} />
+                  <Tooltip
+                    contentStyle={tooltipStyle}
+                    labelStyle={{ color: '#6B7280', fontSize: 12, marginBottom: 4 }}
+                    formatter={(value, name) => [`${value ?? ''} °C`, String(name ?? '')]}
+                  />
+                  <Legend wrapperStyle={{ fontSize: 12 }} />
+                  <Area
+                    type="monotone"
+                    dataKey="tmax_c"
+                    name="Tmax Promedio"
+                    stroke="var(--chart-temperature)"
+                    strokeWidth={2.5}
+                    fill="url(#dashboard-tmax)"
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="tmin_c"
+                    name="Tmin Promedio"
+                    stroke="#0284C7"
+                    strokeWidth={2.5}
+                    fill="url(#dashboard-tmin)"
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          </Panel>
+
+          <Panel
+            title={
+              <DashboardPanelHeading icon={MapPin} tone="coverage">
+                Cobertura de estaciones meteorológicas
+              </DashboardPanelHeading>
+            }
+            subtitle="Red estratégica altitudinal de Ayacucho (2 450 – 3 780 m s. n. m.)"
+            className="data-panel data-panel-map"
+            action={
+              <Link to="/mapa" className="text-xs font-semibold text-primary hover:underline">
+                Explorar distritos
+              </Link>
+            }
+          >
+            <div className="station-cards-grid grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3">
+              {ultimas_alertas.map((est, index) => (
+                <div
+                  key={est.estacion_id}
+                  className={`station-card station-card-${index} rounded-control border border-border bg-white px-3.5 py-3.5`}
+                >
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="station-id">
+                      <span className="station-id-label">Código SENAMHI</span>
+                      <span className="station-id-value">{est.estacion_id}</span>
+                    </span>
+                    <span className="station-altitude">
+                      <span className="station-altitude-icon">
+                        <Mountain aria-hidden="true" className="h-3.5 w-3.5" />
+                      </span>
+                      <span className="station-altitude-copy">
+                        <span className="station-altitude-value">{numberFormat.format(est.altitud_msnm)} m</span>
+                        {' '}
+                        <span className="station-altitude-unit">s. n. m.</span>
+                      </span>
+                    </span>
+                  </div>
+                  <p className="station-name">{est.estacion_nombre}</p>
+                  <p className="station-location mt-1 flex items-start gap-1.5 text-xs text-muted">
+                    <MapPin aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                    <span>{est.distrito} · {est.provincia}</span>
                   </p>
+                  <div className="station-card-status">
+                    <p className="station-card-tmin">
+                      <ThermometerSun aria-hidden="true" className="h-3.5 w-3.5" />
+                      Tmin est. <strong>{est.tmin_pronosticada_24h_c} °C</strong>
+                    </p>
+                    <div className="station-card-risk">
+                      <StatusBadge status={getBadgeStatus(est.nivel_riesgo)}>
+                        {est.nivel_riesgo}
+                      </StatusBadge>
+                    </div>
+                  </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <span className="text-xs font-bold tabular-nums text-content">{al.probabilidad_24h_pct}%</span>
-                  <StatusBadge status={getBadgeStatus(al.nivel_riesgo)}>{al.nivel_riesgo}</StatusBadge>
-                </div>
-              </div>
-            ))}
-          </div>
-        </Panel>
-      </section>
+              ))}
+            </div>
+          </Panel>
+        </div>
 
-      <section className="grid gap-5 xl:grid-cols-12">
-        <Panel
-          title="Cobertura de estaciones meteorológicas"
-          subtitle="Red estratégica altitudinal de Ayacucho (2 450 – 3 780 m s. n. m.)"
-          className="data-panel data-panel-map xl:col-span-7"
-          action={
-            <Link to="/mapa" className="text-xs font-semibold text-primary hover:underline">
-              Explorar distritos
-            </Link>
-          }
-        >
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {ultimas_alertas.map((est) => (
-              <div key={est.estacion_id} className="rounded-control border border-border bg-app p-3.5 shadow-panel">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-primary">{est.estacion_id}</span>
-                  <span className="text-muted">{est.altitud_msnm} m</span>
+        <div className="dashboard-panel-column dashboard-panel-column-side">
+          <Panel
+            title={
+              <DashboardPanelHeading icon={TriangleAlert} tone="frost">
+                Vigilancia de heladas (+24h)
+              </DashboardPanelHeading>
+            }
+            subtitle="Probabilidad calibrada por estación meteorológica"
+            className="data-panel data-panel-alert"
+            action={
+              <Link to="/alertas" className="text-xs font-semibold text-primary hover:underline">
+                Ver boletín
+              </Link>
+            }
+          >
+            <div className="space-y-2">
+              {ultimas_alertas.map((al) => (
+                <div
+                  key={al.estacion_id}
+                  className="alert-station-card flex items-center justify-between gap-3 rounded-control border border-border bg-white px-3 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-content">{al.estacion_nombre}</p>
+                    <p className="mt-0.5 flex items-center gap-1 text-xs text-muted">
+                      <MapPin aria-hidden="true" className="h-3 w-3 shrink-0" />
+                      <span className="min-w-0 break-words leading-4">{al.distrito} · {al.provincia}</span>
+                    </p>
+                    <p className="mt-0.5 text-xs text-secondary">
+                      Tmin estimada: {al.tmin_pronosticada_24h_c} °C
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className={`alert-probability alert-probability-${getBadgeStatus(al.nivel_riesgo)}`}>
+                      {al.probabilidad_24h_pct}%
+                    </span>
+                    <StatusBadge status={getBadgeStatus(al.nivel_riesgo)}>
+                      {al.nivel_riesgo}
+                    </StatusBadge>
+                  </div>
                 </div>
-                <p className="mt-1 text-sm font-bold text-content">{est.estacion_nombre}</p>
-                <p className="mt-0.5 flex items-center gap-1 text-xs text-secondary">
-                  <MapPin className="h-3.5 w-3.5 text-primary" />
-                  {est.distrito}, {est.provincia}
-                </p>
-              </div>
-            ))}
-          </div>
-        </Panel>
+              ))}
+            </div>
+          </Panel>
 
-        <Panel
-          title="Estado de modelos y canalizaciones"
-          subtitle="Componentes activos en producción"
-          className="data-panel data-panel-activity xl:col-span-5"
-        >
-          <ol className="relative space-y-4 before:absolute before:bottom-2 before:left-3.5 before:top-2 before:w-px before:bg-border">
-            {[
-              [
-                'Control de calidad OMM activo',
-                'Validación física WMO-No. 488 e índices mensuales WMO-No. 1203',
-                'Operativo',
-              ],
-              [
-                'Pronóstico multi-horizonte (+1d/+2d/+3d)',
-                'Extra Trees Calibrado con variables psicrométricas FAO-56',
-                'AUC 0.956',
-              ],
-              [
-                'Riesgo de campaña distrital (Sep-Abr)',
-                'Random Forest validado bajo esquema Leave-One-Campaign-Out',
-                '103 distritos',
-              ],
-            ].map(([title, detail, badge], index) => (
-              <li key={title} className="relative flex gap-3">
-                <span className="z-10 mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-badge border-2 border-surface bg-primary-soft text-[11px] font-bold text-primary shadow-sm">
-                  {index + 1}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-content">{title}</p>
-                  <p className="mt-0.5 text-xs text-muted">{detail}</p>
-                </div>
-                <span className="whitespace-nowrap rounded-badge bg-app px-2 py-1 text-xs font-semibold text-secondary">
-                  {badge}
-                </span>
-              </li>
-            ))}
-          </ol>
-        </Panel>
+          <Panel
+            title={
+              <DashboardPanelHeading icon={Activity} tone="models">
+                Estado de modelos y canalizaciones
+              </DashboardPanelHeading>
+            }
+            subtitle="Componentes activos en producción"
+            className="data-panel data-panel-activity"
+          >
+            <ol className="space-y-2.5">
+              {[
+                [
+                  'Control de calidad OMM activo',
+                  'Observaciones incompletas excluidas del resumen y de las predicciones.',
+                  'Operativo',
+                ],
+                [
+                  'Inferencia de heladas (+1d/+2d/+3d)',
+                  'Predicciones disponibles para las estaciones con datos válidos.',
+                  'Activo',
+                ],
+                [
+                  'Métricas de validación del modelo',
+                  'Pendiente contrastar las cifras con el reporte del entrenamiento.',
+                  'Por validar',
+                ],
+              ].map(([title, detail, badge], index) => (
+                <li key={title} className={`pipeline-step-card pipeline-step-card-${index} flex gap-3 rounded-control border border-border bg-white p-3`}>
+                  <span className="pipeline-step-number mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-control text-xs font-bold">
+                    {index + 1}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <p className="text-sm font-semibold text-content">{title}</p>
+                      <span className={`pipeline-state pipeline-state-${index}`}>{badge}</span>
+                    </div>
+                    <p className="mt-1 text-xs leading-5 text-muted">{detail}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </Panel>
+        </div>
       </section>
     </div>
   )
