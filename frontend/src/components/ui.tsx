@@ -42,7 +42,7 @@ export function DemoNotice({ children }: { children: ReactNode }) {
 }
 
 type PanelProps = {
-  title: string
+  title: ReactNode
   subtitle?: string
   action?: ReactNode
   children: ReactNode
@@ -117,7 +117,7 @@ const metricAccentStyles = {
 }
 
 export function MetricCard({ label, value, detail, icon: Icon, variable = 'primary' }: MetricCardProps) {
-  const [, numericValue, unit] = value.match(/^([\d.]+)\s*(.*)$/) ?? []
+  const [, numericValue, unit] = value.match(/^([\d.,]+)\s*(.*)$/) ?? []
 
   return (
     <article className={`metric-card relative min-w-0 overflow-hidden rounded-panel border border-border bg-surface p-5 shadow-panel before:absolute before:inset-x-0 before:top-0 before:h-1 ${metricAccentStyles[variable]}`}>
