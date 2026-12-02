@@ -94,34 +94,40 @@ export default function Dashboard() {
     )
   }
 
-  const { kpis, serie_regional_14d, ultimas_alertas } = data
+  const { kpis, serie_regional_14d = [], ultimas_alertas = [] } = data
   const ultimaFecha = serie_regional_14d.at(-1)?.fecha ?? 'Actualizado'
+  const estacionesCount = kpis?.estaciones_monitoreadas ?? 0
+  const distritosCount = kpis?.distritos_cubiertos ?? 0
+  const completitudPct = kpis?.completitud_global_pct ?? 0
+  const registrosOmm = kpis?.registros_observados_omm ?? 0
+  const alertasActivas = kpis?.alertas_activas_count ?? 0
+  const precisionAuc = kpis?.precision_modelo_24h_auc ?? 0
 
   const cards = [
     {
       label: 'Estaciones SENAMHI',
-      value: `${kpis.estaciones_monitoreadas} est.`,
-      detail: `Cobertura en ${kpis.distritos_cubiertos} distritos agrícolas`,
+      value: `${estacionesCount} est.`,
+      detail: `Cobertura en ${distritosCount} distritos agrícolas`,
       icon: Radio,
       variable: 'primary' as const,
     },
     {
       label: 'Completitud OMM',
-      value: `${kpis.completitud_global_pct} %`,
-      detail: `${kpis.registros_observados_omm.toLocaleString('es-PE')} registros diarios válidos`,
+      value: `${completitudPct} %`,
+      detail: `${registrosOmm.toLocaleString('es-PE')} registros diarios válidos`,
       icon: Database,
       variable: 'humidity' as const,
     },
     {
       label: 'Alertas Helada (+24h)',
-      value: `${kpis.alertas_activas_count} act.`,
+      value: `${alertasActivas} act.`,
       detail: 'Estaciones con riesgo moderado o alto',
       icon: TriangleAlert,
-      variable: kpis.alertas_activas_count > 0 ? ('watch' as const) : ('primary' as const),
+      variable: alertasActivas > 0 ? ('watch' as const) : ('primary' as const),
     },
     {
       label: 'Precisión Modelo +24h',
-      value: `${(kpis.precision_modelo_24h_auc * 100).toFixed(1)} %`,
+      value: `${(precisionAuc * 100).toFixed(1)} %`,
       detail: 'ROC-AUC Extra Trees Calibrado',
       icon: ShieldCheck,
       variable: 'temperature' as const,
