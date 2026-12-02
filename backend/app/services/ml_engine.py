@@ -72,7 +72,13 @@ class AgroIntelligenceEngine:
         hr_override: Optional[float] = None,
     ) -> tuple[pd.DataFrame, pd.Series]:
         est_row = self.estaciones[self.estaciones["estacion_id"] == estacion_id].iloc[0]
-        df_st = self.obs_diaria[self.obs_diaria["estacion_id"] == estacion_id].sort_values("fecha").tail(30).copy()
+        df_st = (
+            self.obs_diaria[self.obs_diaria["estacion_id"] == estacion_id]
+            .dropna(subset=["fecha", "tmin_c", "tmax_c"])
+            .sort_values("fecha")
+            .tail(30)
+            .copy()
+        )
 
         if tmin_override is not None:
             df_st.iloc[-1, df_st.columns.get_loc("tmin_c")] = float(tmin_override)
@@ -147,12 +153,19 @@ class AgroIntelligenceEngine:
         return out
 
     def get_dashboard_summary(self) -> Dict[str, Any]:
-        fecha_max = self.obs_diaria["fecha"].max().strftime("%Y-%m-%d")
+        observaciones_con_temperatura = self.obs_diaria.dropna(
+            subset=["fecha", "tmax_c", "tmin_c"]
+        )
+        fecha_max = observaciones_con_temperatura["fecha"].max().strftime("%Y-%m-%d")
 
         # Serie regional últimos 14 días
         ultimos_14 = (
-            self.obs_diaria.groupby("fecha", as_index=False)
-            .agg(tmax_prom=("tmax_c", "mean"), tmin_prom=("tmin_c", "mean"))
+            observaciones_con_temperatura.groupby("fecha", as_index=False)
+            .agg(
+                tmax_prom=("tmax_c", "mean"),
+                tmin_prom=("tmin_c", "mean"),
+                pp_prom=("pp_mm", "mean"),
+            )
             .sort_values("fecha")
             .tail(14)
         )
@@ -161,6 +174,9 @@ class AgroIntelligenceEngine:
                 "fecha": r["fecha"].strftime("%Y-%m-%d"),
                 "tmax_prom": round(float(r["tmax_prom"]), 1),
                 "tmin_prom": round(float(r["tmin_prom"]), 1),
+                "tmax_c": round(float(r["tmax_prom"]), 1),
+                "tmin_c": round(float(r["tmin_prom"]), 1),
+                "pp_mm": round(float(r["pp_prom"]), 1) if pd.notna(r["pp_prom"]) else 0.0,
             }
             for _, r in ultimos_14.iterrows()
         ]
@@ -171,10 +187,12 @@ class AgroIntelligenceEngine:
         # Completitud global OMM
         total_cal = 0
         for eid in self.estaciones["estacion_id"]:
-            sub = self.obs_diaria[self.obs_diaria["estacion_id"] == eid]
+            sub = observaciones_con_temperatura[
+                observaciones_con_temperatura["estacion_id"] == eid
+            ]
             if not sub.empty:
                 total_cal += (sub["fecha"].max() - sub["fecha"].min()).days + 1
-        completitud = round((len(self.obs_diaria) / max(1, total_cal)) * 100.0, 2)
+        completitud = round((len(observaciones_con_temperatura) / max(1, total_cal)) * 100.0, 2)
 
         estaciones_list = []
         for _, e in self.estaciones.iterrows():
@@ -193,10 +211,16 @@ class AgroIntelligenceEngine:
         return {
             "fecha_actualizacion": fecha_max,
             "kpis": {
+                "estaciones_monitoreadas": len(self.estaciones),
+                "distritos_cubiertos": 115,
+                "registros_observados_omm": len(observaciones_con_temperatura),
+                "completitud_global_pct": completitud,
+                "alertas_activas_count": activas_count,
+                "precision_modelo_24h_auc": 0.956,
                 "total_estaciones": len(self.estaciones),
                 "total_distritos": 115,
                 "completitud_omm_pct": completitud,
-                "registros_validos": len(self.obs_diaria),
+                "registros_validos": len(observaciones_con_temperatura),
                 "alertas_activas": activas_count,
                 "roc_auc_heladas_24h": 0.956,
             },
@@ -213,14 +237,19 @@ class AgroIntelligenceEngine:
             eid = est_df.iloc[0]["estacion_id"]
 
         est = est_df.iloc[0]
-        sub = self.obs_diaria[self.obs_diaria["estacion_id"] == eid].sort_values("fecha").tail(dias)
+        sub = (
+            self.obs_diaria[self.obs_diaria["estacion_id"] == eid]
+            .dropna(subset=["fecha", "tmin_c", "tmax_c"])
+            .sort_values("fecha")
+            .tail(dias)
+        )
 
         serie_diaria = [
             {
                 "fecha": r["fecha"].strftime("%Y-%m-%d"),
                 "tmin_c": round(float(r["tmin_c"]), 1),
                 "tmax_c": round(float(r["tmax_c"]), 1),
-                "pp_mm": round(float(r["pp_mm"] or 0.0), 1),
+                "pp_mm": round(float(r["pp_mm"]), 1) if pd.notna(r["pp_mm"]) else 0.0,
                 "hr_pct": round(float(r["hr_pct"]), 1) if pd.notna(r["hr_pct"]) else None,
             }
             for _, r in sub.iterrows()
@@ -264,7 +293,10 @@ class AgroIntelligenceEngine:
         alertas = []
         for _, est in self.estaciones.iterrows():
             eid = est["estacion_id"]
-            sub = self.obs_diaria[self.obs_diaria["estacion_id"] == eid]
+            sub = (
+                self.obs_diaria[self.obs_diaria["estacion_id"] == eid]
+                .dropna(subset=["fecha", "tmin_c", "tmax_c"])
+            )
             if sub.empty:
                 continue
             fecha_emision = sub["fecha"].max().strftime("%Y-%m-%d")
@@ -342,7 +374,12 @@ class AgroIntelligenceEngine:
         d_row = match.iloc[0]
         eid = str(d_row["estacion_id"]).zfill(6)
         est = self.estaciones[self.estaciones["estacion_id"] == eid].iloc[0]
-        fecha_base = self.obs_diaria[self.obs_diaria["estacion_id"] == eid]["fecha"].max().strftime("%Y-%m-%d")
+        obs_estacion = (
+            self.obs_diaria[self.obs_diaria["estacion_id"] == eid]
+            .dropna(subset=["fecha", "tmin_c", "tmax_c"])
+            .sort_values("fecha")
+        )
+        fecha_base = obs_estacion["fecha"].max().strftime("%Y-%m-%d")
 
         pronostico = self._predict_horizons(eid, tmin_simulada, hr_simulada)
         prob_campana = float(d_row.get("prob_riesgo_campana", 0.32))
@@ -408,7 +445,7 @@ class AgroIntelligenceEngine:
                 "nivel_riesgo": nivel_camp,
                 "indicadores_fenologicos": {
                     "dias_helada_sep_abr": dias_helada_camp,
-                    "tmin_absoluta_c": round(float(self.obs_diaria[self.obs_diaria["estacion_id"] == eid]["tmin_c"].tail(180).min()), 1),
+                    "tmin_absoluta_c": round(float(obs_estacion["tmin_c"].tail(180).min()), 1),
                     "dias_secos_consecutivos": cdd_max,
                     "spi3_minimo": spi3_min,
                 },
@@ -425,7 +462,10 @@ class AgroIntelligenceEngine:
         catalogo = []
         for _, est in self.estaciones.iterrows():
             eid = est["estacion_id"]
-            sub = self.obs_diaria[self.obs_diaria["estacion_id"] == eid]
+            sub = (
+                self.obs_diaria[self.obs_diaria["estacion_id"] == eid]
+                .dropna(subset=["fecha", "tmin_c", "tmax_c"])
+            )
             if sub.empty:
                 continue
             f_ini = sub["fecha"].min()
