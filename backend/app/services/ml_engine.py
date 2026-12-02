@@ -553,31 +553,111 @@ class AgroIntelligenceEngine:
             )
         return catalogo
 
+    def _find_numeric_series(
+        self,
+        df: pd.DataFrame,
+        exact_names: List[str],
+        keywords: List[str],
+        default: float = 0.0,
+    ) -> pd.Series:
+        cols_lower = {c.lower(): c for c in df.columns}
+        for name in exact_names:
+            if name.lower() in cols_lower:
+                return pd.to_numeric(df[cols_lower[name.lower()]], errors="coerce").fillna(default)
+        for col in df.columns:
+            cl = col.lower()
+            if any(kw in cl for kw in keywords):
+                return pd.to_numeric(df[col], errors="coerce").fillna(default)
+        return pd.Series(default, index=df.index, dtype=float)
+
     def get_gestion_agricola(self) -> Dict[str, Any]:
+        df_rd = self.riesgo_distrital.copy()
         catalogo_distritos = [
             {"provincia_norm": str(r["provincia_norm"]), "distrito_norm": str(r["distrito_norm"])}
-            for _, r in self.riesgo_distrital.sort_values(["provincia_norm", "distrito_norm"]).iterrows()
+            for _, r in df_rd.sort_values(["provincia_norm", "distrito_norm"]).iterrows()
         ]
 
+        df_rd["_sembrada_ha"] = self._find_numeric_series(
+            df_rd,
+            exact_names=[
+                "sup_sembrada_prom_ha",
+                "sup_sembrada_ha",
+                "superficie_sembrada_ha",
+                "superficie_sembrada",
+                "area_sembrada_ha",
+                "area_sembrada",
+            ],
+            keywords=["sembrad"],
+            default=0.0,
+        )
+        df_rd["_perdida_ha"] = self._find_numeric_series(
+            df_rd,
+            exact_names=[
+                "sup_perdida_prom_ha",
+                "sup_perdida_ha",
+                "superficie_perdida_ha",
+                "superficie_perdida",
+                "area_perdida_ha",
+                "area_perdida",
+            ],
+            keywords=["perdida_ha", "perdid_ha", "sup_perdid"],
+            default=-1.0,
+        )
+        df_rd["_pct_perdida"] = self._find_numeric_series(
+            df_rd,
+            exact_names=[
+                "pct_perdida_prom",
+                "pct_perdida",
+                "porcentaje_perdida",
+                "tasa_perdida",
+                "perdida_pct",
+            ],
+            keywords=["pct_perdid", "porcentaje_perdid", "tasa_perdid"],
+            default=-1.0,
+        )
+
+        if (df_rd["_pct_perdida"] < 0).all():
+            if (df_rd["_perdida_ha"] >= 0).any() and (df_rd["_sembrada_ha"] > 0).any():
+                df_rd["_pct_perdida"] = np.where(
+                    df_rd["_sembrada_ha"] > 0,
+                    (df_rd["_perdida_ha"].clip(lower=0.0) / df_rd["_sembrada_ha"]) * 100.0,
+                    0.0,
+                )
+            else:
+                prob_col = self._find_numeric_series(
+                    df_rd,
+                    exact_names=["prob_riesgo_campana", "prob_riesgo", "riesgo_campana"],
+                    keywords=["prob_riesgo", "riesgo"],
+                    default=0.0,
+                )
+                df_rd["_pct_perdida"] = np.where(prob_col <= 1.0, prob_col * 100.0, prob_col)
+
+        if (df_rd["_perdida_ha"] < 0).all():
+            df_rd["_perdida_ha"] = df_rd["_sembrada_ha"] * (df_rd["_pct_perdida"] / 100.0)
+        else:
+            df_rd["_perdida_ha"] = df_rd["_perdida_ha"].clip(lower=0.0)
+
         prov_grp = (
-            self.riesgo_distrital.groupby("provincia_norm", as_index=False)
+            df_rd.groupby("provincia_norm", as_index=False)
             .agg(
                 distritos=("distrito_norm", "count"),
-                sup_sembrada_total_ha=("sup_sembrada_prom_ha", "sum"),
-                pct_perdida_media=("pct_perdida_prom", "mean"),
+                sup_sembrada_total_ha=("_sembrada_ha", "sum"),
+                sup_perdida_total_ha=("_perdida_ha", "sum"),
+                pct_perdida_media=("_pct_perdida", "mean"),
             )
-            .sort_values("sup_sembrada_total_ha", ascending=False)
+            .sort_values(["sup_sembrada_total_ha", "pct_perdida_media"], ascending=[False, False])
         )
         stats_prov = []
         for _, p in prov_grp.iterrows():
             sembrada = _safe_float(p["sup_sembrada_total_ha"], 0.0)
+            perdida = _safe_float(p["sup_perdida_total_ha"], 0.0)
             pct = _safe_float(p["pct_perdida_media"], 0.0)
             stats_prov.append(
                 {
                     "provincia_norm": str(p["provincia_norm"]),
                     "distritos": _safe_int(p["distritos"], 0),
                     "sup_sembrada_total_ha": round(sembrada, 1),
-                    "sup_perdida_total_ha": round(sembrada * (pct / 100.0), 1),
+                    "sup_perdida_total_ha": round(perdida, 1),
                     "pct_perdida_media": round(pct, 1),
                 }
             )
