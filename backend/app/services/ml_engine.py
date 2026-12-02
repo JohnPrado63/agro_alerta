@@ -106,14 +106,33 @@ class AgroIntelligenceEngine:
     def reload_observations(self) -> None:
         self.obs_diaria = self._load_observations_df()
 
+    def _get_station_row(self, estacion_id: str) -> pd.Series:
+        matches = self.estaciones[self.estaciones["estacion_id"] == estacion_id]
+        return matches.iloc[0] if not matches.empty else self.estaciones.iloc[0]
+
     def _build_features_for_station(
         self,
         estacion_id: str,
         tmin_override: Optional[float] = None,
         hr_override: Optional[float] = None,
     ) -> tuple[pd.DataFrame, pd.Series]:
-        est_row = self.estaciones[self.estaciones["estacion_id"] == estacion_id].iloc[0]
+        est_row = self._get_station_row(estacion_id)
         df_st = self.obs_diaria[self.obs_diaria["estacion_id"] == estacion_id].sort_values("fecha").tail(30).copy()
+
+        if df_st.empty:
+            df_st = pd.DataFrame(
+                [
+                    {
+                        "estacion_id": estacion_id,
+                        "fecha": pd.Timestamp.now().normalize(),
+                        "tmin_c": 4.0,
+                        "tmax_c": 18.0,
+                        "pp_mm": 0.0,
+                        "hr_pct": 65.0,
+                        "fuente": "FALLBACK",
+                    }
+                ]
+            )
 
         df_st["tmin_c"] = df_st["tmin_c"].ffill().bfill().fillna(4.0)
         df_st["tmax_c"] = df_st["tmax_c"].ffill().bfill().fillna(18.0)
@@ -167,11 +186,15 @@ class AgroIntelligenceEngine:
         hr_override: Optional[float] = None,
     ) -> Dict[str, Any]:
         X_last, raw_last = self._build_features_for_station(estacion_id, tmin_override, hr_override)
-        horizontes_art = self.modelo_heladas.get("horizontes", self.modelo_heladas)
+        horizontes_art = (
+            self.modelo_heladas.get("horizontes", self.modelo_heladas)
+            if isinstance(self.modelo_heladas, dict)
+            else {}
+        )
         out: Dict[str, Any] = {}
 
         for key_in, key_out in [("h1", "+1d"), ("h2", "+2d"), ("h3", "+3d")]:
-            h_obj = horizontes_art.get(key_in, {})
+            h_obj = horizontes_art.get(key_in, {}) if isinstance(horizontes_art, dict) else {}
             clf = h_obj.get("clasificador") or h_obj.get("classifier")
             reg = h_obj.get("regresor") or h_obj.get("regressor")
             feat_cols = h_obj.get("features") or (
@@ -180,7 +203,14 @@ class AgroIntelligenceEngine:
 
             X_aligned = X_last.reindex(columns=feat_cols, fill_value=0.0)
             fallback_tmin = _safe_float(raw_last["tmin_c"], 4.0)
-            prob = _safe_float(clf.predict_proba(X_aligned)[0][1], 0.05) if clf is not None else 0.05
+
+            if clf is not None:
+                proba_arr = clf.predict_proba(X_aligned)[0]
+                raw_prob = proba_arr[1] if len(proba_arr) > 1 else proba_arr[0]
+                prob = _safe_float(raw_prob, 0.05)
+            else:
+                prob = 0.05
+
             tmin_est = _safe_float(reg.predict(X_aligned)[0], fallback_tmin) if reg is not None else fallback_tmin
 
             prob_pct = round(prob * 100.0, 1)
@@ -198,7 +228,6 @@ class AgroIntelligenceEngine:
         fecha_max_dt = valid_obs["fecha"].max()
         fecha_max = fecha_max_dt.strftime("%Y-%m-%d") if pd.notna(fecha_max_dt) else "2026-01-01"
 
-        # Serie regional últimos 14 días con datos válidos
         ultimos_14 = (
             valid_obs.groupby("fecha", as_index=False)
             .agg(tmax_prom=("tmax_c", "mean"), tmin_prom=("tmin_c", "mean"))
@@ -218,7 +247,6 @@ class AgroIntelligenceEngine:
         alertas = self.get_alertas_activas()
         activas_count = sum(1 for a in alertas if a["nivel_riesgo"] in ("MODERADO", "ALTO"))
 
-        # Completitud global OMM
         total_cal = 0
         for eid in self.estaciones["estacion_id"]:
             sub = valid_obs[valid_obs["estacion_id"] == eid]
@@ -228,19 +256,18 @@ class AgroIntelligenceEngine:
                     total_cal += (f_max - f_min).days + 1
         completitud = round((len(valid_obs) / max(1, total_cal)) * 100.0, 2)
 
-        estaciones_list = []
-        for _, e in self.estaciones.iterrows():
-            estaciones_list.append(
-                {
-                    "estacion_id": e["estacion_id"],
-                    "nombre": e["nombre"],
-                    "provincia": e["provincia"],
-                    "distrito": e["distrito"],
-                    "altitud": _safe_int(e["altitud"], 0),
-                    "lat": _safe_float(e["lat"], 0.0),
-                    "lon": _safe_float(e["lon"], 0.0),
-                }
-            )
+        estaciones_list = [
+            {
+                "estacion_id": e["estacion_id"],
+                "nombre": e["nombre"],
+                "provincia": e["provincia"],
+                "distrito": e["distrito"],
+                "altitud": _safe_int(e["altitud"], 0),
+                "lat": _safe_float(e["lat"], 0.0),
+                "lon": _safe_float(e["lon"], 0.0),
+            }
+            for _, e in self.estaciones.iterrows()
+        ]
 
         return {
             "fecha_actualizacion": fecha_max,
@@ -259,12 +286,8 @@ class AgroIntelligenceEngine:
 
     def get_monitoreo_estacion(self, estacion_id: str, dias: int = 30) -> Dict[str, Any]:
         eid = str(estacion_id).zfill(6)
-        est_df = self.estaciones[self.estaciones["estacion_id"] == eid]
-        if est_df.empty:
-            est_df = self.estaciones.iloc[[0]]
-            eid = est_df.iloc[0]["estacion_id"]
-
-        est = est_df.iloc[0]
+        est = self._get_station_row(eid)
+        eid = est["estacion_id"]
         sub = self.obs_diaria[self.obs_diaria["estacion_id"] == eid].sort_values("fecha").tail(dias)
 
         serie_diaria = [
@@ -305,8 +328,8 @@ class AgroIntelligenceEngine:
                 "tmin_minima_c": _safe_round(sub["tmin_c"].min(), 1, None) if not sub.empty else None,
                 "tmax_maxima_c": _safe_round(sub["tmax_c"].max(), 1, None) if not sub.empty else None,
                 "pp_acumulada_mm": _safe_round(sub["pp_mm"].sum(), 1, 0.0) if not sub.empty else None,
-                "dias_helada_0c": int((sub["tmin_c"] <= 0.0).sum()),
-                "dias_helada_agro_2c": int((sub["tmin_c"] <= 2.0).sum()),
+                "dias_helada_0c": int((sub["tmin_c"].dropna() <= 0.0).sum()),
+                "dias_helada_agro_2c": int((sub["tmin_c"].dropna() <= 2.0).sum()),
             },
             "serie_diaria": serie_diaria,
             "indices_mensuales": indices_mensuales,
@@ -361,18 +384,17 @@ class AgroIntelligenceEngine:
                 }
             )
 
-        distritos_out = []
-        for _, d in self.riesgo_distrital.iterrows():
-            distritos_out.append(
-                {
-                    "provincia_norm": str(d["provincia_norm"]),
-                    "distrito_norm": str(d["distrito_norm"]),
-                    "estacion_id": str(d["estacion_id"]).zfill(6),
-                    "sup_sembrada_prom_ha": _safe_round(d.get("sup_sembrada_prom_ha"), 1, 0.0),
-                    "pct_perdida_prom": _safe_round(d.get("pct_perdida_prom"), 1, 0.0),
-                    "prob_riesgo_campana": _safe_round(d.get("prob_riesgo_campana"), 3, 0.25),
-                }
-            )
+        distritos_out = [
+            {
+                "provincia_norm": str(d["provincia_norm"]),
+                "distrito_norm": str(d["distrito_norm"]),
+                "estacion_id": str(d["estacion_id"]).zfill(6),
+                "sup_sembrada_prom_ha": _safe_round(d.get("sup_sembrada_prom_ha"), 1, 0.0),
+                "pct_perdida_prom": _safe_round(d.get("pct_perdida_prom"), 1, 0.0),
+                "prob_riesgo_campana": _safe_round(d.get("prob_riesgo_campana"), 3, 0.25),
+            }
+            for _, d in self.riesgo_distrital.iterrows()
+        ]
 
         return {"estaciones": estaciones_out, "distritos_riesgo": distritos_out}
 
@@ -396,7 +418,9 @@ class AgroIntelligenceEngine:
 
         d_row = match.iloc[0]
         eid = str(d_row["estacion_id"]).zfill(6)
-        est = self.estaciones[self.estaciones["estacion_id"] == eid].iloc[0]
+        est = self._get_station_row(eid)
+        eid = est["estacion_id"]
+
         f_max = self.obs_diaria[self.obs_diaria["estacion_id"] == eid]["fecha"].max()
         fecha_base = f_max.strftime("%Y-%m-%d") if pd.notna(f_max) else "2026-01-01"
 
@@ -412,7 +436,9 @@ class AgroIntelligenceEngine:
         spi3_min = _safe_round(spi3_series.min(), 2, -0.65) if not spi3_series.empty else -0.65
 
         cultivo_key = cultivo.strip().upper()
-        ficha = self.reglas.get(cultivo_key, next(iter(self.reglas.values())))
+        default_ficha = {"umbral_helada_c": 0.0, "etapas_criticas": ["Floración", "Llenado"], "acciones": {}}
+        ficha = self.reglas.get(cultivo_key, next(iter(self.reglas.values()), default_ficha))
+        acciones_cfg = ficha.get("acciones") if isinstance(ficha.get("acciones"), dict) else {}
         umbral = _safe_float(ficha.get("umbral_helada_c"), 0.0)
 
         acciones = []
@@ -422,7 +448,7 @@ class AgroIntelligenceEngine:
             acciones.append(
                 {
                     "amenaza": f"HELADA PROYECTADA ({tmin24} °C)",
-                    "recomendacion": ficha["acciones"].get(
+                    "recomendacion": acciones_cfg.get(
                         "helada",
                         "Aplicar riego ligero nocturno por aspersión o gravedad y activar barreras de humo/cobertura antes de las 17:00 h.",
                     ),
@@ -432,7 +458,7 @@ class AgroIntelligenceEngine:
             acciones.append(
                 {
                     "amenaza": f"DÉFICIT HÍDRICO (CDD {cdd_max}d)",
-                    "recomendacion": ficha["acciones"].get(
+                    "recomendacion": acciones_cfg.get(
                         "sequia",
                         "Priorizar riego suplementario en etapas críticas y aplicar cobertura orgánica (mulching) para reducir evaporación.",
                     ),
@@ -442,7 +468,7 @@ class AgroIntelligenceEngine:
             acciones.append(
                 {
                     "amenaza": "CONDICIONES ESTABLES",
-                    "recomendacion": ficha["acciones"].get(
+                    "recomendacion": acciones_cfg.get(
                         "normal",
                         "Continuar con el manejo agronómico habitual, monitoreo fitosanitario preventivo y registro de humedad del suelo.",
                     ),
@@ -571,7 +597,7 @@ class AgroIntelligenceEngine:
         sub = self.obs_diaria[self.obs_diaria["estacion_id"] == eid].sort_values("fecha").copy()
         sub["fecha"] = sub["fecha"].dt.strftime("%Y-%m-%d")
         cols = ["fecha", "estacion_id", "tmin_c", "tmax_c", "pp_mm", "hr_pct", "fuente"]
-        return sub[cols].to_csv(index=False)
+        return sub.reindex(columns=cols).to_csv(index=False)
 
 
 ml_engine = AgroIntelligenceEngine()
