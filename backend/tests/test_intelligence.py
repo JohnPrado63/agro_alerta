@@ -1,4 +1,3 @@
-import pandas as pd
 
 from app.services.ml_engine import AgroIntelligenceEngine
 

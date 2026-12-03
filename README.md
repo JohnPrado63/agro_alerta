@@ -52,9 +52,12 @@ A partir de las observaciones diarias, el motor de inferencia (`ml_engine.py`) c
 
 ### D. Ingesta Diaria Automatizada (`Scheduler 07:30 a. m.`)
 El backend ejecuta un planificador asíncrono (`weather_ingestion.py`) cada mañana a las **07:30 a. m. (`America/Lima`)** y expone un disparador manual (`POST /api/v1/sync`):
-- Consulta las tablas hidrometeorológicas de SENAMHI para los códigos `000664`–`000743`.
-- Si SENAMHI presenta indisponibilidad o vacíos (`S/D`), activa automáticamente el respaldo por coordenadas geográficas (**Open-Meteo**) hasta el cierre sinóptico del día anterior.
-- Valida cada observación con las reglas físicas **WMO-No. 488**, actualiza la tabla `agro_obs_diaria` en PostgreSQL y recarga los modelos en memoria sin interrumpir el servicio.
+- Si `agro_obs_diaria` está vacía, siembra primero el histórico validado de `obs_diaria.parquet`; luego consulta el catálogo georreferenciado `estaciones.parquet`.
+- Consulta los registros diarios de SENAMHI hasta la fecha local actual. Ante errores o fechas faltantes, completa el rango reciente disponible con Open-Meteo y conserva la procedencia (`SENAMHI_REAL` o `OPEN_METEO_FALLBACK`).
+- Valida temperaturas, humedad y precipitación antes de guardar, hace upsert por estación/fecha y recarga el motor ML después del commit. `/api/v1/sync-status` expone el origen activo, el conteo por fuente y la última ejecución.
+- Al iniciar, el backend programa una puesta al día en segundo plano si la BD no llega a ayer. Además del scheduler de las 07:30, `.github/workflows/daily-sync.yml` ofrece un disparador diario de respaldo a las 07:35 (hora de Perú).
+
+En Railway, configura `DATABASE_URL` con la URL de PostgreSQL y `ARTIFACTS_DIR=/intelligence/artifacts` si despliegas con el Dockerfile del backend. En GitHub, crea el secreto `RAILWAY_BACKEND_URL` con la URL base del servicio (sin `/api/v1/sync`) para habilitar el workflow programado y `workflow_dispatch`.
 
 ---
 
@@ -77,7 +80,7 @@ El backend ejecuta un planificador asíncrono (`weather_ingestion.py`) cada mañ
 | :--- | :--- | :--- |
 | **Panel general (Dashboard)** | Operativo | KPIs regionales en vivo, serie térmica de 14 días, vigilancia de heladas `+24h` y estado de canalizaciones. |
 | **Monitoreo climático** | Operativo | Selector de las 5 estaciones y ventanas (`14d`, `30d`, `90d`), curvas de $T_{\max}/T_{\min}$, precipitación, humedad relativa, índices mensuales WMO-No. 1203 y exportación CSV. |
-| **Mapa agrícola** | Operativo | Plano geográfico coordenado de Ayacucho, filtrado interactivo por estación/provincia, buscador de 115 distritos y niveles de vulnerabilidad. |
+| **Mapa agrícola** | Operativo | Visor Leaflet con 119 polígonos distritales oficiales, alertas por horizonte, condiciones térmicas e hídricas, exposición agrícola, estaciones y ficha CAP. |
 | **Alertas agroclimáticas** | Operativo | Boletín operativo de heladas (`≤ 0 °C`) filtrado por nivel (`Normal`, `Vigilancia`, `Peligro`) con probabilidad y $T_{\min}$ estimada. |
 | **Modelo predictivo** | Operativo | Pronóstico probabilístico `+1d/+2d/+3d`, gráfico evolutivo, simulador térmico manual ($T_{\min}$ y HR), riesgo de campaña y métricas científicas. |
 | **Modelo prescriptivo** | Operativo | Recomendaciones agronómicas dinámicas por distrito, cultivo, umbral crítico de helada y etapas fenológicas sensibles. |
@@ -85,6 +88,8 @@ El backend ejecuta un planificador asíncrono (`weather_ingestion.py`) cada mañ
 | **Gestión agrícola** | Operativo | Fichas de cultivos priorizados, balance provincial histórico de superficie sembrada/perdida (DRA Ayacucho) y calendario fenológico. |
 | **Reportes** | Operativo | Vista previa del boletín agroclimático institucional, impresión directa a **PDF** y descarga de series diarias validadas en **CSV**. |
 | **API Backend & Scheduler** | Operativo | Endpoints REST completos (`/api/v1/*`), documentación OpenAPI/Swagger, persistencia en PostgreSQL y tarea programada diaria. |
+
+Los límites distritales del mapa proceden de **Peru - Subnational Administrative Boundaries** (IGN / OCHA ROLAC, 2020), licencia **CC BY-IGO**. El cruce actual enlaza 114 de los 119 polígonos con el catálogo DRA; cinco distritos se muestran sin métricas de exposición y dos registros DRA no tienen polígono coincidente. El visor conserva esas diferencias explícitamente, sin imputar superficie ni riesgo agrícola.
 
 ---
 
