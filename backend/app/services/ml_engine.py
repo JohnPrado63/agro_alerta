@@ -215,6 +215,7 @@ class AgroIntelligenceEngine:
         tmin_override: Optional[float] = None,
         hr_override: Optional[float] = None,
     ) -> tuple[pd.DataFrame, pd.Series]:
+        est_row = self._get_station_row(estacion_id)
 
         df_st = (
             self.obs_diaria[self.obs_diaria["estacion_id"] == estacion_id]
@@ -311,8 +312,13 @@ class AgroIntelligenceEngine:
     def get_dashboard_summary(self) -> Dict[str, Any]:
         observaciones_con_temperatura = self.obs_diaria.dropna(
             subset=["fecha", "tmax_c", "tmin_c"]
+        ).copy()
+        observaciones_con_temperatura["fecha"] = pd.to_datetime(
+            observaciones_con_temperatura["fecha"], errors="coerce"
         )
-
+        observaciones_con_temperatura = observaciones_con_temperatura.dropna(subset=["fecha"])
+        fecha_max_dt = observaciones_con_temperatura["fecha"].max()
+        fecha_max = fecha_max_dt.strftime("%Y-%m-%d") if pd.notna(fecha_max_dt) else "2026-01-01"
 
         ultimos_14 = (
             observaciones_con_temperatura.groupby("fecha", as_index=False)
@@ -321,14 +327,17 @@ class AgroIntelligenceEngine:
                 tmin_prom=("tmin_c", "mean"),
                 pp_prom=("pp_mm", "mean"),
             )
-
             .sort_values("fecha")
             .tail(14)
         )
         serie_14d = [
             {
                 "fecha": r["fecha"].strftime("%Y-%m-%d"),
-
+                "tmin_c": _safe_round(r["tmin_prom"], 1, 0.0),
+                "tmax_c": _safe_round(r["tmax_prom"], 1, 0.0),
+                "pp_mm": _safe_round(r["pp_prom"], 1, 0.0),
+                "tmin_prom": _safe_round(r["tmin_prom"], 1, 0.0),
+                "tmax_prom": _safe_round(r["tmax_prom"], 1, 0.0),
             }
             for _, r in ultimos_14.iterrows()
         ]
@@ -342,7 +351,24 @@ class AgroIntelligenceEngine:
                 observaciones_con_temperatura["estacion_id"] == eid
             ]
             if not sub.empty:
-
+                f_max, f_min = sub["fecha"].max(), sub["fecha"].min()
+                if pd.notna(f_max) and pd.notna(f_min):
+                    total_cal += (f_max - f_min).days + 1
+        completitud = round(
+            (len(observaciones_con_temperatura) / max(1, total_cal)) * 100.0, 2
+        )
+        riesgo_distrital = getattr(self, "riesgo_distrital", pd.DataFrame())
+        if not riesgo_distrital.empty and {
+            "provincia_norm",
+            "distrito_norm",
+        }.issubset(riesgo_distrital.columns):
+            distritos_total = int(
+                riesgo_distrital[["provincia_norm", "distrito_norm"]]
+                .drop_duplicates()
+                .shape[0]
+            )
+        else:
+            distritos_total = 103
 
         estaciones_list = [
             {
@@ -362,7 +388,7 @@ class AgroIntelligenceEngine:
             "fecha_actualizacion": fecha_max,
             "kpis": {
                 "estaciones_monitoreadas": len(self.estaciones),
-
+                "distritos_cubiertos": distritos_total,
                 "registros_observados_omm": len(observaciones_con_temperatura),
                 "completitud_global_pct": completitud,
                 "alertas_activas_count": activas_count,
