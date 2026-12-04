@@ -407,6 +407,8 @@ class AgroIntelligenceEngine:
 
     def get_monitoreo_estacion(self, estacion_id: str, dias: int = 30) -> Dict[str, Any]:
         eid = str(estacion_id).zfill(6)
+        est = self._get_station_row(eid)
+        eid = est["estacion_id"]
         sub = (
             self.obs_diaria[self.obs_diaria["estacion_id"] == eid]
             .dropna(subset=["fecha", "tmin_c", "tmax_c"])
@@ -417,7 +419,10 @@ class AgroIntelligenceEngine:
         serie_diaria = [
             {
                 "fecha": r["fecha"].strftime("%Y-%m-%d"),
-
+                "tmin_c": _safe_round(r["tmin_c"], 1, None),
+                "tmax_c": _safe_round(r["tmax_c"], 1, None),
+                "pp_mm": _safe_round(r["pp_mm"], 1, 0.0),
+                "hr_pct": _safe_round(r["hr_pct"], 1, None),
             }
             for _, r in sub.iterrows()
         ]
@@ -990,12 +995,15 @@ class AgroIntelligenceEngine:
 
         d_row = match.iloc[0]
         eid = str(d_row["estacion_id"]).zfill(6)
+        est = self._get_station_row(eid)
+        eid = est["estacion_id"]
         obs_estacion = (
             self.obs_diaria[self.obs_diaria["estacion_id"] == eid]
             .dropna(subset=["fecha", "tmin_c", "tmax_c"])
             .sort_values("fecha")
         )
-
+        fecha_max = obs_estacion["fecha"].max()
+        fecha_base = fecha_max.strftime("%Y-%m-%d") if pd.notna(fecha_max) else "2026-01-01"
 
         pronostico = self._predict_horizons(eid, tmin_simulada, hr_simulada)
         prob_campana = _safe_float(d_row.get("prob_riesgo_campana"), 0.32)
@@ -1066,6 +1074,7 @@ class AgroIntelligenceEngine:
                 "nivel_riesgo": nivel_camp,
                 "indicadores_fenologicos": {
                     "dias_helada_sep_abr": dias_helada_camp,
+                    "tmin_absoluta_c": tmin_abs,
                     "dias_secos_consecutivos": cdd_max,
                     "spi3_minimo": spi3_min,
                 },
