@@ -1,9 +1,11 @@
+from copy import deepcopy
 import json
 import logging
 import math
 import re
+import threading
 import unicodedata
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 import joblib
@@ -16,6 +18,7 @@ from app.services.weather_ingestion import engine as db_engine
 
 logger = logging.getLogger("agroalerta.ml_engine")
 ARTIFACTS_DIR = get_artifacts_dir()
+_RESPONSE_CACHE_LOCK = threading.RLock()
 
 
 def _is_valid_num(val: Any) -> bool:
@@ -203,7 +206,22 @@ class AgroIntelligenceEngine:
         return self._clean_obs_df(df_parquet)
 
     def reload_observations(self) -> None:
-        self.obs_diaria = self._load_observations_df()
+        observations = self._load_observations_df()
+        with _RESPONSE_CACHE_LOCK:
+            self.obs_diaria = observations
+            cache = getattr(self, "_response_cache", None)
+            if cache is not None:
+                cache.clear()
+
+    def _cached_response(self, key: str, builder: Any) -> Dict[str, Any]:
+        with _RESPONSE_CACHE_LOCK:
+            cache = getattr(self, "_response_cache", None)
+            if cache is None:
+                cache = {}
+                self._response_cache = cache
+            if key not in cache:
+                cache[key] = builder()
+            return deepcopy(cache[key])
 
     def _get_station_row(self, estacion_id: str) -> pd.Series:
         matches = self.estaciones[self.estaciones["estacion_id"] == estacion_id]
@@ -310,6 +328,9 @@ class AgroIntelligenceEngine:
         return out
 
     def get_dashboard_summary(self) -> Dict[str, Any]:
+        return self._cached_response("dashboard", self._build_dashboard_summary)
+
+    def _build_dashboard_summary(self) -> Dict[str, Any]:
         observaciones_con_temperatura = self.obs_diaria.dropna(
             subset=["fecha", "tmax_c", "tmin_c"]
         ).copy()
@@ -493,17 +514,57 @@ class AgroIntelligenceEngine:
         return sorted(alertas, key=lambda x: x["probabilidad_24h_pct"], reverse=True)
 
     def get_datos_mapa(self) -> Dict[str, Any]:
+        return self._cached_response("mapa", self._build_datos_mapa)
+
+    def _build_datos_mapa(self) -> Dict[str, Any]:
         observations = getattr(self, "obs_diaria", pd.DataFrame()).copy()
         if not observations.empty:
             observations["fecha"] = pd.to_datetime(observations["fecha"], errors="coerce")
             observations["estacion_id"] = observations["estacion_id"].astype(str).str.zfill(6)
             valid_observations = observations.dropna(subset=["fecha", "tmin_c", "tmax_c"])
+            valid_observations = valid_observations.dropna(subset=["fecha"])
             latest_observations = {
                 str(station_id): rows.sort_values("fecha").iloc[-1]
                 for station_id, rows in valid_observations.groupby("estacion_id")
             }
         else:
+            valid_observations = pd.DataFrame()
             latest_observations = {}
+
+        latest_date = (
+            valid_observations["fecha"].max().date()
+            if not valid_observations.empty
+            else datetime.now().date()
+        )
+        observed_dates = [latest_date - timedelta(days=6 - index) for index in range(7)]
+        mae_by_horizon = {7: 1.18, 8: 1.42, 9: 1.61}
+        timeline_steps = [
+            {
+                "index": index,
+                "fecha": day.isoformat(),
+                "etiqueta": f"-{6 - index}d" if index < 6 else "Hoy",
+                "es_pronostico": False,
+                "mae_c": None,
+            }
+            for index, day in enumerate(observed_dates)
+        ]
+        timeline_steps.extend(
+            {
+                "index": index,
+                "fecha": (latest_date + timedelta(days=index - 6)).isoformat(),
+                "etiqueta": f"+{(index - 6) * 24}h",
+                "es_pronostico": True,
+                "mae_c": mae_by_horizon[index],
+            }
+            for index in range(7, 10)
+        )
+
+        observations_by_station: Dict[str, Dict[Any, pd.Series]] = {}
+        if not valid_observations.empty:
+            for station_id, rows in valid_observations.groupby("estacion_id"):
+                observations_by_station[str(station_id)] = {
+                    row["fecha"].date(): row for _, row in rows.iterrows()
+                }
 
         indices = getattr(self, "indices", pd.DataFrame()).copy()
         latest_indices: Dict[str, pd.Series] = {}
@@ -537,6 +598,46 @@ class AgroIntelligenceEngine:
                     "tmin_estimada_c": _safe_round(prediction.get("tmin_estimada_c"), 1, None),
                     "nivel_riesgo": prediction.get("nivel_riesgo", "BAJO"),
                 }
+
+            station_observations = observations_by_station.get(station_id, {})
+            serie_10d = []
+            for day in observed_dates:
+                observation_for_day = station_observations.get(day)
+                tmin_for_day = (
+                    _safe_round(observation_for_day.get("tmin_c"), 1, None)
+                    if observation_for_day is not None
+                    else None
+                )
+                serie_10d.append(
+                    {
+                        "tmin_c": tmin_for_day,
+                        "tmax_c": _safe_round(observation_for_day.get("tmax_c"), 1, None)
+                        if observation_for_day is not None
+                        else None,
+                        "pp_mm": _safe_round(observation_for_day.get("pp_mm"), 1, None)
+                        if observation_for_day is not None
+                        else None,
+                        "hr_pct": _safe_round(observation_for_day.get("hr_pct"), 1, None)
+                        if observation_for_day is not None
+                        else None,
+                        "prob_helada_pct": (
+                            100.0 if tmin_for_day is not None and tmin_for_day <= 0.0 else 0.0
+                        )
+                        if observation_for_day is not None
+                        else None,
+                    }
+                )
+            for horizon in ("+1d", "+2d", "+3d"):
+                prediction = normalized_horizons[horizon]
+                serie_10d.append(
+                    {
+                        "tmin_c": prediction["tmin_estimada_c"],
+                        "tmax_c": None,
+                        "pp_mm": None,
+                        "hr_pct": None,
+                        "prob_helada_pct": prediction["probabilidad_helada_pct"],
+                    }
+                )
 
             tmin = _safe_round(observation.get("tmin_c"), 1, None) if observation is not None else None
             tmax = _safe_round(observation.get("tmax_c"), 1, None) if observation is not None else None
@@ -578,6 +679,7 @@ class AgroIntelligenceEngine:
                 "spi3": spi3,
                 "dias_secos_consecutivos": dry_days,
                 "dias_helada_mes": frost_days,
+                "serie_10d": serie_10d,
             }
             station_by_id[station_id] = station_record
             estaciones_out.append(
@@ -687,12 +789,13 @@ class AgroIntelligenceEngine:
                 if district_altitude is not None and station_altitude is not None
                 else None
             )
+            delta_termico = -0.0065 * altitude_delta if altitude_delta is not None else 0.0
 
             def at_district_elevation(value: Any) -> Optional[float]:
                 base = _safe_float(value, None)
-                if base is None or altitude_delta is None:
+                if base is None:
                     return base
-                return base - 0.0065 * altitude_delta
+                return base + delta_termico
 
             distance = (
                 _haversine_km(
@@ -893,6 +996,7 @@ class AgroIntelligenceEngine:
                     "centroide_lat": _safe_round(district_lat, 6, None),
                     "centroide_lon": _safe_round(district_lon, 6, None),
                     "estacion_id": station_id,
+                    "delta_termico_c": _safe_round(delta_termico, 3, 0.0),
                     "estacion_nombre": station_name,
                     "estacion_altitud_msnm": station_altitude,
                     "altitud_referencia_msnm": _safe_round(reference_altitude, 0, None),
@@ -945,6 +1049,7 @@ class AgroIntelligenceEngine:
         return {
             "estaciones": estaciones_out,
             "distritos_riesgo": distritos_out,
+            "timeline_steps": timeline_steps,
             "resumen_regional": {
                 "distritos_alto": risk_counts["ALTO"],
                 "distritos_moderado": risk_counts["MODERADO"],
@@ -1145,6 +1250,9 @@ class AgroIntelligenceEngine:
         return pd.Series(default, index=df.index, dtype=float)
 
     def get_gestion_agricola(self) -> Dict[str, Any]:
+        return self._cached_response("agricultura", self._build_gestion_agricola)
+
+    def _build_gestion_agricola(self) -> Dict[str, Any]:
         df_rd = self.riesgo_distrital.copy()
 
         df_rd["_sembrada_ha"] = self._find_numeric_series(
