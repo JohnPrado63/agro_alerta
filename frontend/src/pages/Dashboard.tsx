@@ -264,7 +264,7 @@ export default function Dashboard() {
           ? 'Estaciones con riesgo moderado o alto'
           : 'Sin estaciones con riesgo moderado o alto',
       icon: TriangleAlert,
-      variable: alertasActivas > 0 ? ('watch' as const) : ('primary' as const),
+      variable: 'watch' as const,
     },
     {
       label: 'ROC-AUC modelo +24h',

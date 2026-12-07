@@ -7,6 +7,7 @@ import {
   Loader2,
   MapPin,
   Snowflake,
+  Sun,
   Thermometer,
 } from 'lucide-react'
 import {
@@ -274,7 +275,7 @@ export default function Climate() {
         action={controlesCabecera}
       />
 
-      <section aria-label="Indicadores climáticos" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="Indicadores climáticos" className="climate-indicators-grid grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {indicators.map(({ label, value, detail, icon, variable }) => (
           <MetricCard key={label} label={label} value={value} detail={detail} icon={icon} variable={variable} />
         ))}
@@ -283,26 +284,35 @@ export default function Climate() {
       <section aria-label="Gráficos climáticos">
         <div className="climate-variable-tabs mb-3 flex max-w-full gap-1 overflow-x-auto rounded-xl border border-border bg-surface p-1.5" role="tablist" aria-label="Variable climática">
           {([
-            ['temperatura', 'Temperatura'],
-            ['lluvia', 'Lluvia'],
-            ['humedad', 'Humedad'],
-            ['sequía', 'Sequía'],
-          ] as const).map(([tab, label]) => (
+            ['temperatura', 'Temperatura', Thermometer],
+            ['lluvia', 'Lluvia', CloudRain],
+            ['humedad', 'Humedad', Droplets],
+            ['sequía', 'Sequía', Sun],
+          ] as const).map(([tab, label, Icon]) => (
             <button
               key={tab}
               type="button"
               role="tab"
               aria-selected={activeTab === tab}
               data-active={activeTab === tab}
+              data-variable={tab}
               onClick={() => setActiveTab(tab)}
               className="climate-variable-tab"
             >
+              <span className="climate-variable-tab-icon" aria-hidden="true">
+                <Icon />
+              </span>
               {label}
             </button>
           ))}
         </div>
         {activeTab === 'temperatura' && <Panel
-          title="Temperatura extrema diaria (Tmax y Tmin)"
+          title={
+            <span className="climate-chart-title" data-variable="temperatura">
+              <span className="climate-chart-title-icon"><Thermometer aria-hidden="true" /></span>
+              <span>Temperatura extrema diaria (Tmax y Tmin)</span>
+            </span>
+          }
           subtitle={`Últimos ${serie_diaria.length} días válidos · °C`}
           className="data-panel data-panel-temperature"
         >
@@ -349,7 +359,12 @@ export default function Climate() {
         </Panel>}
 
         {activeTab === 'lluvia' && <Panel
-          title="Precipitación diaria"
+          title={
+            <span className="climate-chart-title" data-variable="lluvia">
+              <span className="climate-chart-title-icon"><CloudRain aria-hidden="true" /></span>
+              <span>Precipitación diaria</span>
+            </span>
+          }
           subtitle="Acumulado diario · mm"
           className="data-panel data-panel-precipitation"
         >
@@ -389,7 +404,12 @@ export default function Climate() {
         </Panel>}
 
         {activeTab === 'humedad' && <Panel
-          title="Humedad relativa diaria"
+          title={
+            <span className="climate-chart-title" data-variable="humedad">
+              <span className="climate-chart-title-icon"><Droplets aria-hidden="true" /></span>
+              <span>Humedad relativa diaria</span>
+            </span>
+          }
           subtitle="Porcentaje diario observado · %"
           className="data-panel data-panel-humidity"
         >
@@ -427,7 +447,12 @@ export default function Climate() {
         </Panel>}
 
         {activeTab === 'sequía' && <Panel
-          title="Índices mensuales de sequía y heladas (WMO-No. 1203)"
+          title={
+            <span className="climate-chart-title" data-variable="sequía">
+              <span className="climate-chart-title-icon"><Sun aria-hidden="true" /></span>
+              <span>Índices mensuales de sequía y heladas (WMO-No. 1203)</span>
+            </span>
+          }
           subtitle="Últimos 12 meses válidos · Días secos consecutivos (CDD) y días de helada"
           className="data-panel"
         >
