@@ -1,28 +1,38 @@
-import type { ReactNode } from 'react'
+import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { Clock3, Download, Info, type LucideIcon } from 'lucide-react'
 
 type PageHeaderProps = {
   eyebrow?: string
   title: string
   description?: string
+  icon?: LucideIcon
   action?: ReactNode
   updatedAt?: string
+  source?: string
 }
 
-export function PageHeader({ eyebrow, title, description, action, updatedAt }: PageHeaderProps) {
+export function PageHeader({ eyebrow, title, description, icon: Icon, action, updatedAt, source }: PageHeaderProps) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-4">
-      <div className="min-w-0">
-        {eyebrow && <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-primary">{eyebrow}</p>}
-        <h1 className="mt-1 font-display text-page font-semibold text-content">{title}</h1>
-        {description && <p className="mt-1.5 max-w-3xl text-xs leading-5 text-muted">{description}</p>}
+    <div className="page-header flex flex-wrap items-end justify-between gap-4">
+      <div className="page-header-copy flex min-w-0 items-start gap-3">
+        {Icon && (
+          <span className="page-header-icon mt-0.5">
+            <Icon aria-hidden="true" className="h-5 w-5" strokeWidth={1.9} />
+          </span>
+        )}
+        <div className="min-w-0">
+          {eyebrow && <p className="page-header-eyebrow">{eyebrow}</p>}
+          <h1 className="mt-1 font-display text-page font-semibold text-content">{title}</h1>
+          {description && <p className="mt-1.5 max-w-3xl text-xs leading-5 text-muted">{description}</p>}
+        </div>
       </div>
-      {(action || updatedAt) && (
-        <div className="flex shrink-0 flex-wrap items-center gap-3">
-          {updatedAt && (
-            <span className="inline-flex items-center gap-1.5 text-[10px] text-muted">
-              <Clock3 aria-hidden="true" className="h-3.5 w-3.5" />
-              Actualización: {updatedAt}
+      {(action || updatedAt || source) && (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          {(updatedAt || source) && (
+            <span className="text-[10px] leading-4 text-muted">
+              {updatedAt && <span className="inline-flex items-center gap-1.5"><Clock3 aria-hidden="true" className="h-3 w-3" />{updatedAt}</span>}
+              {updatedAt && source && <span className="px-1">·</span>}
+              {source && <span>Fuente: {source}</span>}
             </span>
           )}
           {action && <div className="flex items-center gap-2">{action}</div>}
@@ -51,7 +61,7 @@ type PanelProps = {
 
 export function SurfacePanel({ title, subtitle, action, children, className = '' }: PanelProps) {
   return (
-    <section className={`min-w-0 rounded-xl border border-white/[0.08] bg-surface p-4 shadow-panel sm:p-5 ${className}`}>
+    <section className={`surface-panel min-w-0 rounded-panel border border-border bg-surface p-4 shadow-glass sm:p-5 ${className}`}>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="font-display text-sm font-semibold text-content">{title}</h2>
@@ -109,16 +119,6 @@ const variableStyles = {
   watch: 'bg-watch-soft text-watch',
 }
 
-const metricAccentStyles = {
-  temperature: 'before:bg-temperature',
-  precipitation: 'before:bg-precipitation',
-  humidity: 'before:bg-humidity',
-  wind: 'before:bg-wind',
-  frost: 'before:bg-frost',
-  primary: 'before:bg-primary',
-  watch: 'before:bg-watch',
-}
-
 export function MetricCard({
   label,
   labelClassName = 'font-medium',
@@ -130,12 +130,14 @@ export function MetricCard({
   const [, numericValue, unit] = value.match(/^(-?[\d.,]+)\s*(.*)$/) ?? []
 
   return (
-    <article className={`metric-card relative min-w-0 overflow-hidden rounded-xl border border-white/[0.08] bg-surface p-3.5 ${metricAccentStyles[variable]}`}>
+    <article className={`metric-card metric-card-${variable} relative min-w-0 overflow-hidden rounded-panel border border-white/40 bg-surface/70 p-3.5 shadow-glass backdrop-blur-xl`}>
       <div className="flex min-w-0 items-center justify-between gap-2">
         <p className={`truncate text-[11px] uppercase tracking-wider ${labelClassName} text-muted`}>{label}</p>
-        <Icon aria-hidden="true" className={`h-4 w-4 shrink-0 ${variableStyles[variable].split(' ').at(-1)}`} strokeWidth={1.7} />
+        <span className={`metric-card-icon shrink-0 rounded-xl border p-2 ${variableStyles[variable]}`}>
+          <Icon aria-hidden="true" className="h-6 w-6" strokeWidth={1.8} />
+        </span>
       </div>
-      <p className="mt-1.5 flex items-baseline gap-1.5 truncate font-mono text-[28px] font-semibold leading-9 tabular-nums text-slate-50" title={value}>
+      <p className="mt-1.5 flex items-baseline gap-1.5 truncate font-mono text-[28px] font-semibold leading-9 tabular-nums text-content" title={value}>
         {numericValue ?? value}
         {unit && <span className="font-sans text-xs font-medium text-muted">{unit}</span>}
       </p>
@@ -186,3 +188,26 @@ export function StatusPill({ children, status }: StatusBadgeProps) {
 }
 
 export const StatusBadge = StatusPill
+
+export const Badge = StatusPill
+
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger'
+}
+
+export function Button({ variant = 'primary', className = '', type = 'button', ...props }: ButtonProps) {
+  const variants = {
+    primary: 'bg-primary text-white hover:bg-primary-hover',
+    secondary: 'border border-border bg-surface text-content hover:bg-elevated',
+    ghost: 'text-secondary hover:bg-elevated hover:text-content',
+    danger: 'bg-danger text-white hover:opacity-90',
+  }
+
+  return (
+    <button
+      type={type}
+      className={`inline-flex min-h-9 items-center justify-center gap-2 rounded-control px-3.5 text-sm font-semibold transition duration-150 disabled:pointer-events-none disabled:opacity-50 ${variants[variant]} ${className}`}
+      {...props}
+    />
+  )
+}

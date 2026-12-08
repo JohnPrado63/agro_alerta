@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
+  Activity,
   AlertTriangle,
   BarChart3,
+  ChevronDown,
   CalendarDays,
   CheckCircle2,
   ClipboardList,
   Database,
   Download,
+  Eye,
   FileText,
   Layers,
   Loader2,
@@ -16,6 +19,7 @@ import {
   Printer,
   RefreshCw,
   Search,
+  ShieldAlert,
   SlidersHorizontal,
   Sprout,
   ThermometerSnowflake,
@@ -32,7 +36,9 @@ import {
 } from 'recharts'
 import { EmptyState, PageHeader, Panel, StatusBadge } from '../components/ui'
 import {
+  formatObservationSource,
   intelligenceApi,
+  type DatasetSummary,
   type ModelMetricsResponse,
   type PrediccionIntegralResponse,
 } from '../services/intelligenceApi'
@@ -40,38 +46,45 @@ import {
 const moduleInfo = {
   'Mapa agrícola': {
     section: 'Monitoreo',
-    description: 'Plano geográfico de estaciones SENAMHI, coordenadas altitudinales y vulnerabilidad distrital en Ayacucho.',
+    description: 'Ubicación de estaciones y vulnerabilidad territorial de Ayacucho.',
     icon: MapPinned,
+    tone: 'map',
   },
   'Alertas agroclimáticas': {
     section: 'Monitoreo',
-    description: 'Avisos operativos de heladas meteorológicas (≤ 0 °C) generados por el modelo calibrado a 24 horas.',
+    description: 'Riesgo de heladas por estación para las próximas 24 horas.',
     icon: AlertTriangle,
+    tone: 'alerts',
   },
   'Modelo predictivo': {
     section: 'Análisis',
-    description: 'Pronóstico probabilístico multi-horizonte (+1d, +2d, +3d), simulador térmico y riesgo de campaña.',
+    description: 'Pronóstico a 24, 48 y 72 horas y evaluación del riesgo de campaña.',
     icon: BarChart3,
+    tone: 'predictive',
   },
   'Modelo prescriptivo': {
     section: 'Análisis',
-    description: 'Recomendaciones agronómicas contextualizadas por distrito, cultivo prioritario y etapa fenológica.',
+    description: 'Acciones recomendadas según distrito, cultivo y etapa sensible.',
     icon: Sprout,
+    tone: 'prescriptive',
   },
   'Gestión de datasets': {
     section: 'Gestión',
-    description: 'Auditoría de calidad WMO-No. 488 / WMO-No. 1203 y descarga directa de las series validadas.',
+    description: 'Procedencia, cobertura, calidad y descarga de las series disponibles.',
     icon: Database,
+    tone: 'datasets',
   },
   'Gestión agrícola': {
     section: 'Gestión',
-    description: 'Estadísticas regionales de superficie sembrada y perdida (DRA Ayacucho), umbrales y calendario agrícola.',
+    description: 'Cultivos, pérdidas agrícolas y calendario de campaña en Ayacucho.',
     icon: Wheat,
+    tone: 'agriculture',
   },
   Reportes: {
     section: 'Gestión',
-    description: 'Boletín agroclimático institucional listo para impresión/PDF y descarga de series diarias en CSV.',
+    description: 'Boletín agroclimático para impresión y descarga de series en CSV.',
     icon: FileText,
+    tone: 'reports',
   },
 } as const
 
@@ -88,6 +101,155 @@ function riskLabel(nivel: string): string {
   if (nivel === 'ALTO') return 'Peligro / Alto'
   if (nivel === 'MODERADO') return 'Vigilancia / Moderado'
   return 'Normal / Bajo'
+}
+
+const cropCatalog: Record<string, { name: string; family: string }> = {
+  PAPA: { name: 'Papa', family: 'Tubérculo andino' },
+  'MAIZ AMILACEO': { name: 'Maíz amiláceo', family: 'Cereal de grano' },
+  QUINUA: { name: 'Quinua', family: 'Grano andino' },
+  CEBADA: { name: 'Cebada', family: 'Cereal de altura' },
+  TRIGO: { name: 'Trigo', family: 'Cereal de altura' },
+  HABA: { name: 'Haba', family: 'Leguminosa' },
+}
+
+function normalizeSelection(value: string) {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase()
+}
+
+function CropIllustration({ crop }: { crop: string }) {
+  return (
+    <svg viewBox="0 0 96 96" aria-hidden="true" className="h-20 w-20">
+      <circle cx="48" cy="48" r="44" fill="var(--crop-soft)" />
+      <path d="M22 75c14-7 38-7 52 0" fill="none" stroke="var(--crop-accent)" strokeOpacity=".22" strokeWidth="2" strokeLinecap="round" />
+      {crop === 'PAPA' && (
+        <>
+          <path d="M48 64c1-11-3-18-10-25m11 26c2-13 8-20 17-26" fill="none" stroke="#438b49" strokeWidth="3" strokeLinecap="round" />
+          <path d="M39 42c-10-1-14-7-13-14 9 0 15 4 16 12m13 1c2-10 9-15 17-14-1 9-6 15-16 17" fill="#68ad59" />
+          <ellipse cx="39" cy="70" rx="11" ry="7" fill="#bd8a50" transform="rotate(-16 39 70)" />
+          <ellipse cx="57" cy="70" rx="12" ry="7.5" fill="#d0a367" transform="rotate(12 57 70)" />
+          <circle cx="36" cy="69" r="1" fill="#8f623b" />
+          <circle cx="58" cy="68" r="1" fill="#8f623b" />
+        </>
+      )}
+      {crop === 'MAIZ AMILACEO' && (
+        <>
+          <path d="M49 73c2-16 2-31 1-49" fill="none" stroke="#468b4c" strokeWidth="3" strokeLinecap="round" />
+          <path d="M49 54c-12-12-19-13-26-12 5 8 13 14 26 17m2-18c9-12 17-14 24-13-4 9-11 15-24 19" fill="#64aa5a" />
+          <ellipse cx="59" cy="49" rx="8" ry="17" fill="#e7bd3d" transform="rotate(-8 59 49)" />
+          <path d="M55 34v29m5-30v30m5-28v25" stroke="#f7dc78" strokeWidth="1.5" />
+          <path d="M52 65c2-7 5-11 9-14m-8 15c5-4 9-6 13-7" fill="none" stroke="#4f9950" strokeWidth="2.5" strokeLinecap="round" />
+        </>
+      )}
+      {crop === 'QUINUA' && (
+        <>
+          <path d="M48 74c2-18 2-34 2-53m0 22-12-12m12 22-14-10m14 1 12-14m-12 29 14-13" fill="none" stroke="#668e4d" strokeWidth="2.5" strokeLinecap="round" />
+          {[[37,29],[43,34],[49,27],[56,30],[63,25],[37,42],[44,46],[57,41],[64,37],[42,53],[60,51],[51,21]].map(([cx, cy], index) => (
+            <circle key={index} cx={cx} cy={cy} r="3.3" fill={index % 2 ? '#c97950' : '#d8a34d'} />
+          ))}
+        </>
+      )}
+      {(crop === 'CEBADA' || crop === 'TRIGO') && (
+        <>
+          <path d="M47 75c2-18 2-36 2-57m0 32-13-12m13 21-14-12m14 2 13-13m-13 31 14-14" fill="none" stroke="#8b8b3f" strokeWidth="2.5" strokeLinecap="round" />
+          {[[35,35],[41,41],[35,49],[42,56],[61,34],[56,42],[63,49],[56,57],[49,23],[49,32]].map(([cx, cy], index) => (
+            <ellipse key={index} cx={cx} cy={cy} rx="3.4" ry="5.3" fill={crop === 'TRIGO' ? '#e5b343' : '#cbb457'} transform={`rotate(${index % 2 ? 35 : -35} ${cx} ${cy})`} />
+          ))}
+          <path d="M49 22 42 13m8 13 7-14m-9 24-8-10m10 11 9-11" stroke="#a99a4b" strokeWidth="1.5" strokeLinecap="round" />
+        </>
+      )}
+      {crop === 'HABA' && (
+        <>
+          <path d="M29 57c5-16 16-23 32-19 10 2 14 9 10 17-6 13-19 18-33 14-9-2-12-6-9-12Z" fill="#64a95a" />
+          <path d="M33 59c13-9 25-11 36-8" fill="none" stroke="#367d45" strokeWidth="2" strokeLinecap="round" />
+          <ellipse cx="42" cy="58" rx="4" ry="5" fill="#c6df8a" transform="rotate(25 42 58)" />
+          <ellipse cx="52" cy="54" rx="4" ry="5" fill="#c6df8a" transform="rotate(25 52 54)" />
+          <ellipse cx="61" cy="52" rx="4" ry="5" fill="#c6df8a" transform="rotate(25 61 52)" />
+          <path d="M32 54c-2-9 2-15 9-17" fill="none" stroke="#4b9651" strokeWidth="2.5" strokeLinecap="round" />
+        </>
+      )}
+    </svg>
+  )
+}
+
+function CropIconBadge({ crop }: { crop: string }) {
+  const cropKey = normalizeSelection(crop)
+  const classCrop = cropKey.toLocaleLowerCase('es-PE').replace(/\s+/g, '-')
+
+  return (
+    <span className={`crop-icon-badge crop-icon-badge-${classCrop}`} aria-hidden="true">
+      <CropIllustration crop={cropKey} />
+    </span>
+  )
+}
+
+function CropSelectionPreview({
+  crop,
+  threshold,
+  stages,
+  loading,
+  error,
+}: {
+  crop: string
+  threshold?: number
+  stages?: string[]
+  loading: boolean
+  error: boolean
+}) {
+  const info = cropCatalog[crop] ?? { name: crop, family: 'Cultivo priorizado' }
+  const classCrop = crop.toLocaleLowerCase('es-PE').replace(/\s+/g, '-')
+  const unavailableMessage = error ? 'Sin dato para esta consulta' : loading ? 'Calculando fases...' : 'Sin dato por ahora'
+
+  return (
+    <section className={`crop-selection-preview crop-selection-preview-${classCrop}`} aria-label={`Ficha del cultivo ${info.name}`}>
+      <div className="crop-preview-identity">
+        <span className="crop-preview-art">
+          <CropIllustration crop={crop} />
+        </span>
+        <div className="min-w-0">
+          <p className="crop-preview-eyebrow">Cultivo en análisis</p>
+          <h3>{info.name}</h3>
+          <p className="crop-preview-family">{info.family} · Ayacucho</p>
+        </div>
+      </div>
+      <div className="crop-preview-details">
+        <div className="crop-preview-threshold">
+          <span>Umbral crítico de helada</span>
+          <strong>{threshold !== undefined ? `${threshold} °C` : error ? 'No disponible' : loading ? 'Consultando…' : 'Pendiente'}</strong>
+        </div>
+        <div className="crop-preview-stages">
+          <span>Etapas sensibles</span>
+          <div className="crop-preview-stage-list">
+            {stages?.length ? stages.slice(0, 2).map((stage) => <span key={stage}>{stage}</span>) : <span className="crop-preview-stage-pending">{unavailableMessage}</span>}
+            {stages && stages.length > 2 && <span>+{stages.length - 2}</span>}
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function findLongestDryPeriod(rows: Array<{ fecha: string; pp_mm: number }>) {
+  let longest: { count: number; start: string; end: string } | null = null
+  let count = 0
+  let start = ''
+  let previousDate = 0
+  for (const row of rows) {
+    const currentDate = new Date(`${row.fecha}T00:00:00Z`).getTime()
+    if (row.pp_mm < 1) {
+      if (count === 0 || currentDate - previousDate !== 24 * 60 * 60 * 1000) {
+        count = 1
+        start = row.fecha
+      } else {
+        count += 1
+      }
+      if (!longest || count > longest.count) longest = { count, start, end: row.fecha }
+      previousDate = currentDate
+    } else {
+      count = 0
+      previousDate = 0
+    }
+  }
+  return longest
 }
 
 /* ============================================================================
@@ -167,7 +329,7 @@ function MapWorkspace() {
         subtitle="Haz clic en una estación del mapa o filtra por provincia/distrito para inspeccionar el riesgo"
         className="xl:col-span-9"
         action={
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="no-print flex flex-wrap items-center gap-2">
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted" />
               <input
@@ -401,15 +563,36 @@ function AlertsWorkspace() {
   >([])
   const [filtroNivel, setFiltroNivel] = useState<string>('TODOS')
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
+  const [reload, setReload] = useState(0)
 
   useEffect(() => {
+    let active = true
+    setLoading(true)
+    setError(false)
     intelligenceApi
       .getAlertas()
-      .then((res) => setAlertas(res))
-      .finally(() => setLoading(false))
-  }, [])
+      .then((res) => {
+        if (active) setAlertas(res)
+      })
+      .catch((cause) => {
+        console.error('No se pudieron cargar las alertas.', cause)
+        if (active) setError(true)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [reload])
 
-  const filtradas = filtroNivel === 'TODOS' ? alertas : alertas.filter((a) => a.nivel_riesgo === filtroNivel)
+  const filtradas = [...(filtroNivel === 'TODOS' ? alertas : alertas.filter((a) => a.nivel_riesgo === filtroNivel))]
+    .sort((a, b) => {
+      const riskRank: Record<RiskLevel, number> = { ALTO: 0, MODERADO: 1, BAJO: 2 }
+      return riskRank[a.nivel_riesgo] - riskRank[b.nivel_riesgo]
+        || b.probabilidad_24h_pct - a.probabilidad_24h_pct
+    })
   const conteo = {
     BAJO: alertas.filter((a) => a.nivel_riesgo === 'BAJO').length,
     MODERADO: alertas.filter((a) => a.nivel_riesgo === 'MODERADO').length,
@@ -425,20 +608,34 @@ function AlertsWorkspace() {
             { id: 'ALTO', label: `Peligro / Alto (${conteo.ALTO})` },
             { id: 'MODERADO', label: `Vigilancia / Moderado (${conteo.MODERADO})` },
             { id: 'BAJO', label: `Normal / Bajo (${conteo.BAJO})` },
-          ].map((btn) => (
-            <button
-              key={btn.id}
-              type="button"
-              onClick={() => setFiltroNivel(btn.id)}
-              className={`rounded-badge border px-3.5 py-1.5 text-sm font-medium transition ${
-                filtroNivel === btn.id
-                  ? 'border-primary bg-primary text-white'
-                  : 'border-border bg-app text-secondary hover:bg-primary-soft/50'
-              }`}
-            >
-              {btn.label}
-            </button>
-          ))}
+          ].map((btn) => {
+            const RiskIcon = btn.id === 'ALTO'
+              ? ShieldAlert
+              : btn.id === 'MODERADO'
+                ? Eye
+                : btn.id === 'BAJO'
+                  ? CheckCircle2
+                  : Activity
+            const tone = btn.id === 'ALTO'
+              ? 'danger'
+              : btn.id === 'MODERADO'
+                ? 'watch'
+                : btn.id === 'BAJO'
+                  ? 'success'
+                  : 'all'
+            return (
+              <button
+                key={btn.id}
+                type="button"
+                aria-pressed={filtroNivel === btn.id}
+                onClick={() => setFiltroNivel(btn.id)}
+                className={`risk-filter-option risk-filter-${tone}`}
+              >
+                <RiskIcon aria-hidden="true" className="h-4 w-4" />
+                {btn.label}
+              </button>
+            )
+          })}
         </div>
       </Panel>
 
@@ -446,19 +643,19 @@ function AlertsWorkspace() {
         <Panel title="Resumen por nivel" subtitle="Distribución actual de estaciones SENAMHI" className="xl:col-span-4">
           <div className="space-y-3">
             {[
-              { label: 'Normal (Prob. < 25%)', count: conteo.BAJO, color: 'bg-success' },
-              { label: 'Vigilancia (25% - 49%)', count: conteo.MODERADO, color: 'bg-watch' },
-              { label: 'Peligro / Helada (≥ 50%)', count: conteo.ALTO, color: 'bg-danger' },
-            ].map((item) => (
+              { label: 'Normal (Prob. < 25%)', count: conteo.BAJO, icon: CheckCircle2, tone: 'success' },
+              { label: 'Vigilancia (25% - 49%)', count: conteo.MODERADO, icon: Eye, tone: 'watch' },
+              { label: 'Peligro / Helada (≥ 50%)', count: conteo.ALTO, icon: ShieldAlert, tone: 'danger' },
+            ].map(({ label, count, icon: Icon, tone }) => (
               <div
-                key={item.label}
-                className="flex items-center justify-between rounded-control border border-border px-3.5 py-3 shadow-panel"
+                key={label}
+                className={`alert-level-summary alert-level-summary-${tone} flex items-center justify-between rounded-control border border-border px-3.5 py-3 shadow-panel`}
               >
-                <span className="flex items-center gap-2 text-sm text-secondary">
-                  <span className={`h-2.5 w-2.5 rounded-badge ${item.color}`} />
-                  {item.label}
+                <span className="flex items-center gap-2.5 text-sm font-semibold text-content">
+                  <Icon aria-hidden="true" className="h-5 w-5 shrink-0" />
+                  {label}
                 </span>
-                <span className="text-sm font-bold tabular-nums text-content">{item.count} est.</span>
+                <span className="text-sm font-extrabold tabular-nums text-content">{count} est.</span>
               </div>
             ))}
           </div>
@@ -477,6 +674,11 @@ function AlertsWorkspace() {
               <Loader2 className="mr-2 h-5 w-5 animate-spin text-primary" />
               Evaluando condiciones atmosféricas...
             </div>
+          ) : error ? (
+            <div className="flex flex-col items-start gap-3 rounded-control border border-danger/30 bg-danger-soft p-4 text-sm text-content" role="alert">
+              <p>No se pudieron consultar las alertas.</p>
+              <button type="button" onClick={() => setReload((value) => value + 1)} className="min-h-9 rounded-control bg-primary px-3 text-xs font-semibold text-white">Reintentar</button>
+            </div>
           ) : filtradas.length === 0 ? (
             <EmptyState
               icon={AlertTriangle}
@@ -488,10 +690,17 @@ function AlertsWorkspace() {
               {filtradas.map((al) => (
                 <article
                   key={al.estacion_id}
-                  className="flex flex-wrap items-center justify-between gap-4 rounded-control border border-border bg-app p-4 shadow-panel"
+                  className={`risk-alert-card risk-alert-${al.nivel_riesgo.toLowerCase()} flex flex-wrap items-center justify-between gap-4 rounded-control border border-border bg-app p-4 shadow-panel`}
                 >
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
+                      <span className="risk-alert-icon" aria-hidden="true">
+                        {al.nivel_riesgo === 'ALTO'
+                          ? <ShieldAlert className="h-4 w-4" />
+                          : al.nivel_riesgo === 'MODERADO'
+                            ? <Eye className="h-4 w-4" />
+                            : <CheckCircle2 className="h-4 w-4" />}
+                      </span>
                       <StatusBadge status={riskToBadgeStatus(al.nivel_riesgo)}>
                         {riskLabel(al.nivel_riesgo)}
                       </StatusBadge>
@@ -542,6 +751,8 @@ function PredictiveWorkspace() {
   const [pred, setPred] = useState<PrediccionIntegralResponse | null>(null)
   const [metricas, setMetricas] = useState<ModelMetricsResponse | null>(null)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
+  const [reload, setReload] = useState(0)
 
   useEffect(() => {
     if (districtQuery) setDistrito(districtQuery)
@@ -553,11 +764,13 @@ function PredictiveWorkspace() {
         setDistritos(gestion.catalogo_distritos)
       }
       setMetricas(met)
-    })
+    }).catch((cause) => console.error('No se pudieron cargar el catálogo o las métricas del modelo.', cause))
   }, [])
 
   useEffect(() => {
+    let active = true
     setLoading(true)
+    setError(false)
     intelligenceApi
       .getPrediccionIntegral({
         distrito,
@@ -565,9 +778,20 @@ function PredictiveWorkspace() {
         tmin_simulada: usarSimulacion ? tminSim : undefined,
         hr_simulada: usarSimulacion ? hrSim : undefined,
       })
-      .then((res) => setPred(res))
-      .finally(() => setLoading(false))
-  }, [distrito, cultivo, usarSimulacion, tminSim, hrSim])
+      .then((res) => {
+        if (active) setPred(res)
+      })
+      .catch((cause) => {
+        console.error('No se pudo consultar el pronóstico.', cause)
+        if (active) setError(true)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [distrito, cultivo, usarSimulacion, tminSim, hrSim, reload])
 
   const chartHorizontes = pred
     ? (['+1d', '+2d', '+3d'] as const).map((h, i) => ({
@@ -576,6 +800,18 @@ function PredictiveWorkspace() {
         tmin: pred.pronostico_heladas[h].tmin_estimada_c,
       }))
     : []
+  const identicalHorizons = pred
+    ? new Set((['+1d', '+2d', '+3d'] as const).map((h) => {
+        const forecast = pred.pronostico_heladas[h]
+        return `${forecast.probabilidad_helada_pct}|${forecast.tmin_estimada_c}`
+      })).size === 1
+    : false
+  const selectedPrediction =
+    pred &&
+    normalizeSelection(pred.ubicacion.distrito) === normalizeSelection(distrito) &&
+    normalizeSelection(pred.recomendaciones.cultivo) === normalizeSelection(cultivo)
+      ? pred
+      : null
 
   return (
     <div className="space-y-5">
@@ -583,15 +819,17 @@ function PredictiveWorkspace() {
         title="Configuración de inferencia y simulador de escenarios"
         subtitle="Selecciona distrito y cultivo para ejecutar los modelos calibrados en tiempo real"
       >
-        <div className="grid gap-4 md:grid-cols-3">
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-secondary">
-              Distrito (Ayacucho)
+        <div className="predictive-settings-grid">
+          <div className="predictive-field">
+            <label htmlFor="predictive-district" className="predictive-field-label">
+              <MapPin aria-hidden="true" />
+              Distrito de análisis
             </label>
             <select
+              id="predictive-district"
               value={distrito}
               onChange={(e) => setDistrito(e.target.value)}
-              className="h-10 w-full rounded-control border border-border bg-surface px-3 text-sm font-medium text-content"
+              className="predictive-select"
             >
               {distritos.length > 0 ? (
                 distritos.map((d) => (
@@ -603,41 +841,56 @@ function PredictiveWorkspace() {
                 <option value="LOS MOROCHUCOS">LOS MOROCHUCOS (CANGALLO)</option>
               )}
             </select>
+            <p className="predictive-field-hint">Zona usada para consultar estaciones y condiciones locales.</p>
           </div>
 
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-secondary">
-              Cultivo Evaluado
+          <div className="predictive-field">
+            <label htmlFor="predictive-crop" className="predictive-field-label">
+              <Sprout aria-hidden="true" />
+              Cultivo evaluado
             </label>
             <select
+              id="predictive-crop"
               value={cultivo}
               onChange={(e) => setCultivo(e.target.value)}
-              className="h-10 w-full rounded-control border border-border bg-surface px-3 text-sm font-medium text-content"
+              className="predictive-select"
             >
-              {['PAPA', 'MAIZ AMILACEO', 'QUINUA', 'CEBADA', 'TRIGO', 'HABA'].map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
+              {Object.entries(cropCatalog).map(([value, crop]) => (
+                <option key={value} value={value}>{crop.name}</option>
               ))}
             </select>
+            <p className="predictive-field-hint">El umbral y las fases críticas corresponden al cultivo elegido.</p>
           </div>
 
-          <div className="flex flex-col justify-end">
-            <label className="flex h-10 cursor-pointer items-center gap-2.5 rounded-control border border-border bg-app px-3.5 text-sm font-medium text-content">
+          <label className={`simulation-toggle ${usarSimulacion ? 'is-active' : ''}`}>
+            <span className="simulation-toggle-checkbox">
               <input
                 type="checkbox"
                 checked={usarSimulacion}
                 onChange={(e) => setUsarSimulacion(e.target.checked)}
-                className="h-4 w-4 accent-primary"
+                aria-label="Activar simulador térmico manual"
               />
-              <SlidersHorizontal className="h-4 w-4 text-primary" />
-              Activar simulador térmico manual
-            </label>
-          </div>
+              <SlidersHorizontal aria-hidden="true" />
+            </span>
+            <span className="simulation-toggle-copy">
+              <strong>Simulador térmico manual</strong>
+              <span>Prueba escenarios ajustando Tmin y humedad.</span>
+            </span>
+            <span className="simulation-toggle-state">{usarSimulacion ? 'Activo' : 'Opcional'}</span>
+          </label>
+
+          <CropSelectionPreview
+            crop={cultivo}
+            threshold={selectedPrediction?.recomendaciones.umbral_helada_c}
+            stages={selectedPrediction?.recomendaciones.etapas_criticas}
+            loading={loading}
+            error={error}
+          />
         </div>
 
         {usarSimulacion && (
-          <div className="mt-4 grid gap-4 rounded-control border border-primary-soft bg-primary-soft/30 p-4 sm:grid-cols-2">
+          <div className="scenario-simulation-controls mt-4 grid gap-4 rounded-control border border-primary/30 bg-primary-soft p-4 sm:grid-cols-2" role="note">
+            <p className="sm:col-span-2 text-xs font-semibold text-primary">Simulación: los resultados siguientes usan valores manuales y no son un pronóstico observado.</p>
             <div>
               <div className="flex justify-between text-xs font-semibold text-content">
                 <span>Temperatura mínima actual simulada (Tmin)</span>
@@ -673,14 +926,25 @@ function PredictiveWorkspace() {
       </Panel>
 
       {loading || !pred ? (
-        <Panel title="Ejecutando modelos..." subtitle="Calculando probabilidades calibradas">
+        <Panel title={error ? 'No se pudo obtener el pronóstico' : 'Ejecutando modelos...'} subtitle={error ? 'No se recibieron resultados de la API.' : 'Calculando probabilidades'}>
           <div className="flex items-center justify-center py-10 text-secondary">
-            <Loader2 className="mr-2 h-5 w-5 animate-spin text-primary" />
-            Procesando variables psicrométricas y rezagos térmicos...
+            {error ? (
+              <button type="button" onClick={() => setReload((value) => value + 1)} className="min-h-10 rounded-control bg-primary px-4 py-2 text-sm font-semibold text-white">Reintentar</button>
+            ) : (
+              <>
+                <Loader2 className="mr-2 h-5 w-5 animate-spin text-primary" />
+                Procesando variables meteorológicas...
+              </>
+            )}
           </div>
         </Panel>
       ) : (
         <>
+          {identicalHorizons && (
+            <p className="rounded-control border border-watch/30 bg-watch-soft px-4 py-3 text-xs leading-5 text-content" role="status">
+              La API devolvió los mismos valores para 24, 48 y 72 horas. Se muestran sin modificarlos; no hay valores diferenciados por horizonte para confirmar.
+            </p>
+          )}
           <Panel
             title={`Pronóstico de heladas a corto plazo — ${pred.ubicacion.distrito}`}
             subtitle={`Estación de referencia: ${pred.ubicacion.estacion_referencia} (${pred.ubicacion.altitud_msnm} m s. n. m.) · Base: ${pred.ubicacion.fecha_base}`}
@@ -691,7 +955,7 @@ function PredictiveWorkspace() {
                   const hData = pred.pronostico_heladas[horizonte]
                   const titulos = ['Mañana (+24h)', 'Pasado mañana (+48h)', 'Día 3 (+72h)']
                   return (
-                    <div key={horizonte} className="rounded-control border border-border bg-app p-4 shadow-panel">
+                    <div key={horizonte} className={`model-horizon-card model-horizon-card-${idx} rounded-control border border-border bg-app p-4 shadow-panel`}>
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold uppercase tracking-wide text-secondary">{titulos[idx]}</span>
                         <StatusBadge status={riskToBadgeStatus(hData.nivel_riesgo)}>{hData.nivel_riesgo}</StatusBadge>
@@ -715,7 +979,7 @@ function PredictiveWorkspace() {
                 })}
               </div>
 
-              <div className="h-48 rounded-control border border-border bg-surface p-3 lg:col-span-4">
+              <div className="model-evolution-chart h-48 rounded-control border border-border bg-surface p-3 lg:col-span-4">
                 <p className="mb-1 text-xs font-semibold text-secondary">Evolución de probabilidad (%)</p>
                 <ResponsiveContainer width="100%" height="88%">
                   <BarChart data={chartHorizontes} margin={{ top: 6, right: 8, left: -24, bottom: 0 }}>
@@ -740,7 +1004,7 @@ function PredictiveWorkspace() {
             subtitle="Modelo Random Forest validado bajo esquema Leave-One-Campaign-Out (ventana fenológica Sep-Abr)"
           >
             <div className="grid gap-4 lg:grid-cols-12">
-              <div className="flex flex-col justify-between rounded-control border border-border bg-app p-4 lg:col-span-4">
+              <div className="campaign-risk-summary flex flex-col justify-between rounded-control border border-border bg-app p-4 lg:col-span-4">
                 <div>
                   <p className="text-xs font-semibold uppercase text-secondary">Probabilidad de siniestro agrícola</p>
                   <p className="mt-2 text-3xl font-bold tabular-nums text-content">
@@ -755,25 +1019,25 @@ function PredictiveWorkspace() {
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2 lg:col-span-8 lg:grid-cols-4">
-                <div className="rounded-control border border-border p-3.5">
+                <div className="campaign-indicator campaign-indicator-0 rounded-control border border-border p-3.5">
                   <p className="text-xs text-muted">Días helada (Sep-Abr)</p>
                   <p className="mt-1.5 text-xl font-bold tabular-nums text-content">
                     {pred.riesgo_campana.indicadores_fenologicos.dias_helada_sep_abr} d
                   </p>
                 </div>
-                <div className="rounded-control border border-border p-3.5">
+                <div className="campaign-indicator campaign-indicator-1 rounded-control border border-border p-3.5">
                   <p className="text-xs text-muted">Tmin absoluta campaña</p>
                   <p className="mt-1.5 text-xl font-bold tabular-nums text-content">
                     {pred.riesgo_campana.indicadores_fenologicos.tmin_absoluta_c} °C
                   </p>
                 </div>
-                <div className="rounded-control border border-border p-3.5">
+                <div className="campaign-indicator campaign-indicator-2 rounded-control border border-border p-3.5">
                   <p className="text-xs text-muted">Días secos consec. (CDD)</p>
                   <p className="mt-1.5 text-xl font-bold tabular-nums text-content">
                     {pred.riesgo_campana.indicadores_fenologicos.dias_secos_consecutivos} d
                   </p>
                 </div>
-                <div className="rounded-control border border-border p-3.5">
+                <div className="campaign-indicator campaign-indicator-3 rounded-control border border-border p-3.5">
                   <p className="text-xs text-muted">SPI-3 mínimo crítico</p>
                   <p className="mt-1.5 text-xl font-bold tabular-nums text-content">
                     {pred.riesgo_campana.indicadores_fenologicos.spi3_minimo}
@@ -786,33 +1050,39 @@ function PredictiveWorkspace() {
       )}
 
       {metricas && (
+        <details className="validation-details rounded-panel border border-border bg-surface">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 text-sm font-semibold text-content">
+            <span>Metodología y validación del modelo</span>
+            <ChevronDown aria-hidden="true" className="h-4 w-4 text-muted" />
+          </summary>
         <Panel
-          title="Validación científica de los modelos"
-          subtitle={`${metricas.modelo_heladas.estandar_verificacion} · ${metricas.modelo_riesgo_campana.estandar_verificacion}`}
+          title="Métricas de validación"
+          subtitle="Detalle metodológico de los modelos"
+          className="border-0 shadow-none"
         >
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-control border border-border bg-app p-4 shadow-panel">
+            <div className="validation-metric validation-metric-0 rounded-control border border-border bg-app p-4 shadow-panel">
               <p className="text-xs text-secondary">Error térmico +24h (MAE)</p>
               <p className="mt-1.5 text-xl font-bold tabular-nums text-content">
                 ±{metricas.modelo_heladas.horizontes.h1?.mae_tmin_c} °C
               </p>
               <p className="mt-1 text-xs text-muted">Extra Trees Calibrado (AUC 0.956)</p>
             </div>
-            <div className="rounded-control border border-border bg-app p-4 shadow-panel">
+            <div className="validation-metric validation-metric-1 rounded-control border border-border bg-app p-4 shadow-panel">
               <p className="text-xs text-secondary">Error térmico +48h / +72h</p>
               <p className="mt-1.5 text-xl font-bold tabular-nums text-content">
                 ±{metricas.modelo_heladas.horizontes.h2?.mae_tmin_c} / ±{metricas.modelo_heladas.horizontes.h3?.mae_tmin_c} °C
               </p>
               <p className="mt-1 text-xs text-muted">Periodo ciego 2024-2026</p>
             </div>
-            <div className="rounded-control border border-border bg-app p-4 shadow-panel">
+            <div className="validation-metric validation-metric-2 rounded-control border border-border bg-app p-4 shadow-panel">
               <p className="text-xs text-secondary">ROC-AUC Campaña (LOCO)</p>
               <p className="mt-1.5 text-xl font-bold tabular-nums text-content">
                 {metricas.modelo_riesgo_campana.roc_auc_loco}
               </p>
               <p className="mt-1 text-xs text-muted">{metricas.modelo_riesgo_campana.ganador}</p>
             </div>
-            <div className="rounded-control border border-border bg-app p-4 shadow-panel">
+            <div className="validation-metric validation-metric-3 rounded-control border border-border bg-app p-4 shadow-panel">
               <p className="text-xs text-secondary">Detección Siniestros (POD)</p>
               <p className="mt-1.5 text-xl font-bold tabular-nums text-content">
                 {(metricas.modelo_riesgo_campana.pod_recall * 100).toFixed(1)}%
@@ -821,6 +1091,7 @@ function PredictiveWorkspace() {
             </div>
           </div>
         </Panel>
+        </details>
       )}
     </div>
   )
@@ -835,83 +1106,170 @@ function RecommendationsWorkspace() {
   const [cultivo, setCultivo] = useState('PAPA')
   const [pred, setPred] = useState<PrediccionIntegralResponse | null>(null)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
+  const [reload, setReload] = useState(0)
+  const [dryPeriod, setDryPeriod] = useState<ReturnType<typeof findLongestDryPeriod>>(null)
+  const [periodLoading, setPeriodLoading] = useState(false)
+  const [periodError, setPeriodError] = useState(false)
 
   useEffect(() => {
     intelligenceApi.getGestionAgricola().then((gestion) => {
       if (gestion?.catalogo_distritos) setDistritos(gestion.catalogo_distritos)
-    })
+    }).catch((cause) => console.error('No se pudo cargar el catálogo de distritos.', cause))
   }, [])
 
   useEffect(() => {
+    let active = true
     setLoading(true)
+    setError(false)
     intelligenceApi
       .getPrediccionIntegral({ distrito, cultivo })
-      .then((res) => setPred(res))
-      .finally(() => setLoading(false))
-  }, [distrito, cultivo])
+      .then((res) => {
+        if (active) setPred(res)
+      })
+      .catch((cause) => {
+        console.error('No se pudo generar la recomendación agrícola.', cause)
+        if (active) setError(true)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [distrito, cultivo, reload])
+
+  useEffect(() => {
+    const stationId = pred?.ubicacion.estacion_id
+    if (!stationId) return
+    let active = true
+    setPeriodLoading(true)
+    setPeriodError(false)
+    setDryPeriod(null)
+    intelligenceApi.getMonitoreo(stationId, 365)
+      .then((response) => {
+        if (active) setDryPeriod(findLongestDryPeriod(response.serie_diaria))
+      })
+      .catch((cause) => {
+        console.error('No se pudo verificar el periodo de días secos.', cause)
+        if (active) setPeriodError(true)
+      })
+      .finally(() => {
+        if (active) setPeriodLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [pred?.ubicacion.estacion_id])
+
+  const selectedCrop = cropCatalog[normalizeSelection(cultivo)] ?? { name: cultivo, family: 'Cultivo priorizado' }
 
   return (
     <div className="grid gap-5 xl:grid-cols-12">
       <Panel
         title="Recomendaciones agronómicas activas"
         subtitle="Protocolos de mitigación generados a partir del pronóstico de heladas e índices de sequía"
-        className="xl:col-span-8"
+        className="prescription-results-panel order-last xl:col-span-8"
       >
         {loading || !pred ? (
           <div className="flex items-center justify-center py-10 text-secondary">
-            <Loader2 className="mr-2 h-5 w-5 animate-spin text-primary" />
-            Generando prescripciones técnicas...
+            {error ? (
+              <button type="button" onClick={() => setReload((value) => value + 1)} className="min-h-10 rounded-control bg-primary px-4 py-2 text-sm font-semibold text-white">Reintentar</button>
+            ) : (
+              <>
+                <Loader2 className="mr-2 h-5 w-5 animate-spin text-primary" />
+                Generando recomendaciones...
+              </>
+            )}
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-app px-4 py-3 text-xs text-secondary">
-              <span>
-                Zona evaluada: <strong className="text-content">{pred.ubicacion.distrito}</strong> ({pred.ubicacion.provincia})
-              </span>
-              <span>
-                Umbral crítico de daño por helada en {pred.recomendaciones.cultivo}:{' '}
-                <strong className="text-danger">{pred.recomendaciones.umbral_helada_c} °C</strong>
-              </span>
+            <div className="prescription-result-context">
+              <div className="prescription-context-item">
+                <MapPin aria-hidden="true" />
+                <span><small>Zona evaluada</small><strong>{pred.ubicacion.distrito} · {pred.ubicacion.provincia}</strong></span>
+              </div>
+              <div className="prescription-context-item">
+                <CalendarDays aria-hidden="true" />
+                <span><small>Datos base</small><strong>{pred.ubicacion.fecha_base}</strong></span>
+              </div>
+              <div className="prescription-context-item prescription-context-item-threshold">
+                <ThermometerSnowflake aria-hidden="true" />
+                <span><small>Umbral de {selectedCrop.name}</small><strong>{pred.recomendaciones.umbral_helada_c} °C</strong></span>
+              </div>
             </div>
 
             {pred.recomendaciones.acciones.map((acc, index) => (
-              <article key={index} className="rounded-control border border-border bg-surface p-4 shadow-panel">
-                <div className="flex items-center gap-2">
+              <article key={index} className={`recommendation-action-card recommendation-action-card-${index} rounded-control border border-border bg-surface p-4 shadow-panel`}>
+                <div className="prescription-action-heading">
+                  <span className={`prescription-action-icon ${acc.amenaza === 'CONDICIONES ESTABLES' ? 'is-success' : ''}`}>
+                    {acc.amenaza === 'CONDICIONES ESTABLES'
+                      ? <CheckCircle2 aria-hidden="true" />
+                      : <AlertTriangle aria-hidden="true" />}
+                  </span>
                   <StatusBadge status={acc.amenaza === 'CONDICIONES ESTABLES' ? 'success' : 'watch'}>
                     {acc.amenaza}
                   </StatusBadge>
                 </div>
-                <p className="mt-2.5 text-sm leading-6 text-content">{acc.recomendacion}</p>
+                <p className="prescription-action-copy">{acc.recomendacion}</p>
               </article>
             ))}
 
-            <div className="rounded-control border border-border bg-app p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-secondary">
-                Etapas fenológicas de mayor sensibilidad ({pred.recomendaciones.cultivo})
-              </p>
-              <div className="mt-2 flex flex-wrap gap-2">
+            <div className="prescription-stages-card recommendation-stages rounded-control border border-border bg-app p-4">
+              <div className="prescription-stages-heading">
+                <span><Wheat aria-hidden="true" /></span>
+                <div>
+                  <p>Etapas de mayor sensibilidad</p>
+                  <span>{selectedCrop.name} · ciclo fenológico</span>
+                </div>
+              </div>
+              <div className="prescription-stage-list">
                 {pred.recomendaciones.etapas_criticas.map((etapa) => (
-                  <span
-                    key={etapa}
-                    className="rounded-badge border border-primary-soft bg-primary-soft/60 px-3 py-1 text-xs font-semibold text-primary"
-                  >
-                    {etapa}
-                  </span>
+                  <span key={etapa} className="prescription-stage-chip">{etapa}</span>
                 ))}
               </div>
+            </div>
+
+            <div className="prescription-dry-period-note rounded-control border border-border bg-app p-4 text-xs leading-5 text-secondary" role="note">
+              <div className="prescription-dry-period-heading">
+                <Activity aria-hidden="true" />
+                <p>Periodo de días secos verificado</p>
+              </div>
+              {periodLoading ? (
+                <p className="mt-1">Contrastando el conteo del modelo con precipitación diaria observada.</p>
+              ) : periodError ? (
+                <p className="mt-1">No se pudo consultar la serie diaria; la API reporta {pred.riesgo_campana.indicadores_fenologicos.dias_secos_consecutivos} días, pero no entrega sus fechas.</p>
+              ) : dryPeriod && dryPeriod.count === pred.riesgo_campana.indicadores_fenologicos.dias_secos_consecutivos ? (
+                <p className="mt-1">{dryPeriod.count} días con precipitación menor a 1 mm/día: {dryPeriod.start} a {dryPeriod.end}. Coincide con el conteo informado por el modelo.</p>
+              ) : (
+                <p className="mt-1">
+                  La API informa {pred.riesgo_campana.indicadores_fenologicos.dias_secos_consecutivos} días como máximo de los últimos ocho índices mensuales, no como racha actual.
+                  {dryPeriod
+                    ? ` La serie diaria observada registra una racha máxima distinta de ${dryPeriod.count} días (${dryPeriod.start} a ${dryPeriod.end}); no se asigna ese periodo al valor del modelo.`
+                    : ' No se encontró una racha coincidente en las observaciones diarias disponibles; no se inventa un intervalo.'}
+                </p>
+              )}
             </div>
           </div>
         )}
       </Panel>
 
-      <Panel title="Criterios de consulta" subtitle="Parámetros de evaluación" className="xl:col-span-4">
-        <div className="space-y-4">
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold uppercase text-secondary">Distrito</label>
+      <Panel
+        title="Define tu escenario"
+        subtitle="Elige la zona y el cultivo para personalizar el análisis"
+        className="prescription-config-panel order-first xl:col-span-4 xl:self-start"
+      >
+        <div className="prescription-query-grid">
+          <div className="prescription-query-field">
+            <label htmlFor="prescription-district" className="prescription-field-label">
+              <MapPin aria-hidden="true" />
+              Distrito de análisis
+            </label>
             <select
+              id="prescription-district"
               value={distrito}
               onChange={(e) => setDistrito(e.target.value)}
-              className="h-10 w-full rounded-control border border-border bg-surface px-3 text-sm text-content"
+              className="prescription-select"
             >
               {distritos.length > 0 ? (
                 distritos.map((d) => (
@@ -923,36 +1281,49 @@ function RecommendationsWorkspace() {
                 <option value="CHIARA">CHIARA</option>
               )}
             </select>
+            <p className="prescription-field-hint">Ubicación que define la estación y el contexto agroclimático.</p>
           </div>
 
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold uppercase text-secondary">Cultivo</label>
+          <div className="prescription-query-field">
+            <label htmlFor="prescription-crop" className="prescription-field-label">
+              <Sprout aria-hidden="true" />
+              Cultivo evaluado
+            </label>
             <select
+              id="prescription-crop"
               value={cultivo}
               onChange={(e) => setCultivo(e.target.value)}
-              className="h-10 w-full rounded-control border border-border bg-surface px-3 text-sm text-content"
+              className="prescription-select"
             >
-              {['PAPA', 'MAIZ AMILACEO', 'QUINUA', 'CEBADA', 'TRIGO', 'HABA'].map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
+              {Object.entries(cropCatalog).map(([value, crop]) => (
+                <option key={value} value={value}>{crop.name}</option>
               ))}
             </select>
+            <p className="prescription-field-hint">El pronóstico y las recomendaciones se filtran por este cultivo.</p>
+          </div>
+
+          <div className={`prescription-selected-crop crop-selection-preview-${normalizeSelection(cultivo).toLocaleLowerCase('es-PE').replace(/\s+/g, '-')}`}>
+            <CropIconBadge crop={cultivo} />
+            <div className="min-w-0">
+              <p>Cultivo seleccionado</p>
+              <strong>{selectedCrop.name}</strong>
+              <span>{selectedCrop.family} · {distrito}</span>
+            </div>
           </div>
 
           {pred && (
-            <div className="space-y-2 border-t border-border pt-3 text-xs">
-              <div className="flex justify-between py-1">
+            <div className="prescription-query-summary">
+              <div>
                 <span className="text-secondary">Estación base</span>
                 <span className="font-semibold text-content">{pred.ubicacion.estacion_referencia}</span>
               </div>
-              <div className="flex justify-between py-1">
+              <div>
                 <span className="text-secondary">Riesgo helada +24h</span>
                 <span className="font-semibold text-content">
                   {pred.pronostico_heladas['+1d'].probabilidad_helada_pct}%
                 </span>
               </div>
-              <div className="flex justify-between py-1">
+              <div>
                 <span className="text-secondary">Riesgo campaña</span>
                 <span className="font-semibold text-content">{pred.riesgo_campana.probabilidad_perdida_pct}%</span>
               </div>
@@ -968,20 +1339,7 @@ function RecommendationsWorkspace() {
  * 5. GESTIÓN DE DATASETS (Auditoría WMO-No. 488 / WMO-No. 1203)
  * ========================================================================== */
 function DatasetsWorkspace() {
-  const [datasets, setDatasets] = useState<
-    Array<{
-      fuente: string
-      estacion_id: string
-      nombre: string
-      altitud_msnm: number
-      fecha_inicio: string
-      fecha_fin: string
-      total_dias_calendario: number
-      dias_validos_omm: number
-      completitud_pct: number
-      estandar_qc: string
-    }>
-  >([])
+  const [datasets, setDatasets] = useState<DatasetSummary[]>([])
   const [syncInfo, setSyncInfo] = useState<{
     hora_programada: string
     proxima_ejecucion: string
@@ -989,15 +1347,22 @@ function DatasetsWorkspace() {
   const [syncMsg, setSyncMsg] = useState<string | null>(null)
   const [syncing, setSyncing] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
+  const [syncError, setSyncError] = useState(false)
 
-  const cargarTodo = () => {
+  const cargarTodo = async () => {
     setLoading(true)
-    Promise.all([intelligenceApi.getDatasets(), intelligenceApi.getSyncStatus()])
-      .then(([ds, st]) => {
-        setDatasets(ds)
-        setSyncInfo(st)
-      })
-      .finally(() => setLoading(false))
+    setLoadError(false)
+    try {
+      const [ds, st] = await Promise.all([intelligenceApi.getDatasets(), intelligenceApi.getSyncStatus()])
+      setDatasets(ds)
+      setSyncInfo(st)
+    } catch (cause) {
+      console.error('No se pudo cargar el catálogo de datasets.', cause)
+      setLoadError(true)
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => {
@@ -1007,13 +1372,16 @@ function DatasetsWorkspace() {
   const handleSyncNow = async () => {
     setSyncing(true)
     setSyncMsg(null)
+    setSyncError(false)
     try {
       const res = await intelligenceApi.triggerSync()
       setSyncMsg(
         `Sincronización completada hasta ${res.fecha_cierre_sinoptico}: ${res.registros_procesados} registros validados (${(res.fuentes_utilizadas || []).join(', ') || 'al día'}).`,
       )
-      cargarTodo()
-    } catch {
+      await cargarTodo()
+    } catch (cause) {
+      console.error('Falló la sincronización de datasets.', cause)
+      setSyncError(true)
       setSyncMsg('No se pudo completar la sincronización remota en este momento.')
     } finally {
       setSyncing(false)
@@ -1026,15 +1394,21 @@ function DatasetsWorkspace() {
   return (
     <div className="space-y-5">
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="rounded-panel border border-border bg-surface p-4 shadow-panel">
-          <p className="text-xs font-medium text-secondary">Registros diarios validados</p>
+        <div className="dataset-stat-card dataset-stat-card-0 rounded-panel border border-border bg-surface p-4 shadow-panel">
+          <div className="flex items-start justify-between gap-3">
+            <p className="text-xs font-bold text-secondary">Registros diarios validados</p>
+            <span className="dataset-stat-icon"><Database aria-hidden="true" className="h-5 w-5" /></span>
+          </div>
           <p className="mt-1 text-2xl font-bold tabular-nums text-content">
             {totalValidos.toLocaleString('es-PE')}
           </p>
           <p className="mt-1 text-xs text-muted">De {totalCalendario.toLocaleString('es-PE')} días calendario</p>
         </div>
-        <div className="rounded-panel border border-border bg-surface p-4 shadow-panel">
-          <p className="text-xs font-medium text-secondary">Ingesta automática diaria</p>
+        <div className="dataset-stat-card dataset-stat-card-1 rounded-panel border border-border bg-surface p-4 shadow-panel">
+          <div className="flex items-start justify-between gap-3">
+            <p className="text-xs font-bold text-secondary">Ingesta automática diaria</p>
+            <span className="dataset-stat-icon"><RefreshCw aria-hidden="true" className="h-5 w-5" /></span>
+          </div>
           <p className="mt-1 text-lg font-bold text-primary">
             {syncInfo?.hora_programada ?? '07:30 America/Lima'}
           </p>
@@ -1042,15 +1416,22 @@ function DatasetsWorkspace() {
             Próxima ejecución: {syncInfo?.proxima_ejecucion ?? 'Programada'}
           </p>
         </div>
-        <div className="rounded-panel border border-border bg-surface p-4 shadow-panel">
-          <p className="text-xs font-medium text-secondary">Fuentes oficiales integradas</p>
-          <p className="mt-1 text-lg font-bold text-content">SENAMHI + Respaldo Satelital</p>
-          <p className="mt-1 text-xs text-muted">Control físico WMO-No. 488 en PostgreSQL</p>
+        <div className="dataset-stat-card dataset-stat-card-2 rounded-panel border border-border bg-surface p-4 shadow-panel">
+          <div className="flex items-start justify-between gap-3">
+            <p className="text-xs font-bold text-secondary">Fuentes oficiales integradas</p>
+            <span className="dataset-stat-icon"><Layers aria-hidden="true" className="h-5 w-5" /></span>
+          </div>
+          <p className="mt-1 text-lg font-bold text-content">
+            {Array.from(new Set(datasets.flatMap((dataset) => Object.keys(dataset.fuentes_por_estacion ?? {}))))
+              .map(formatObservationSource)
+              .join(' · ') || 'Fuente por verificar'}
+          </p>
+          <p className="mt-1 text-xs text-muted">Procedencia real por estación; la cobertura temporal se indica en la tabla.</p>
         </div>
       </div>
 
       {syncMsg && (
-        <div className="rounded-control border border-primary/40 bg-primary-soft/40 px-4 py-3 text-xs font-medium text-content">
+        <div role={syncError ? 'alert' : 'status'} className={`rounded-control border px-4 py-3 text-xs font-medium text-content ${syncError ? 'border-danger/30 bg-danger-soft' : 'border-primary/30 bg-primary-soft'}`}>
           {syncMsg}
         </div>
       )}
@@ -1091,6 +1472,13 @@ function DatasetsWorkspace() {
                     Cargando auditoría de datasets...
                   </td>
                 </tr>
+              ) : loadError ? (
+                <tr>
+                  <td colSpan={6} className="px-3 py-10 text-center">
+                    <p className="mb-3 text-sm text-danger">No se pudo cargar el catálogo.</p>
+                    <button type="button" onClick={() => void cargarTodo()} className="min-h-9 rounded-control bg-primary px-3 text-xs font-semibold text-white">Reintentar</button>
+                  </td>
+                </tr>
               ) : datasets.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-3 py-12">
@@ -1111,7 +1499,17 @@ function DatasetsWorkspace() {
                       </p>
                       <p className="text-xs text-muted">{ds.altitud_msnm} m s. n. m.</p>
                     </td>
-                    <td className="px-3 py-3.5 text-secondary">{ds.fuente}</td>
+                    <td className="px-3 py-3.5 text-secondary">
+                      <div className="space-y-1">
+                        {Object.entries(ds.fuentes_por_estacion ?? {}).length > 0
+                          ? Object.entries(ds.fuentes_por_estacion).map(([source, count]) => (
+                            <p key={source} className="whitespace-nowrap text-xs">
+                              {formatObservationSource(source)} · {count.toLocaleString('es-PE')}
+                            </p>
+                          ))
+                          : <p className="text-xs">{formatObservationSource(ds.fuente)}</p>}
+                      </div>
+                    </td>
                     <td className="px-3 py-3.5 tabular-nums text-secondary">
                       {ds.fecha_inicio} &rarr; {ds.fecha_fin}
                     </td>
@@ -1119,7 +1517,7 @@ function DatasetsWorkspace() {
                       {ds.dias_validos_omm.toLocaleString('es-PE')} / {ds.total_dias_calendario.toLocaleString('es-PE')} d
                     </td>
                     <td className="px-3 py-3.5">
-                      <StatusBadge status={ds.completitud_pct >= 80 ? 'success' : 'watch'}>
+                      <StatusBadge status="neutral">
                         {ds.completitud_pct}% OMM
                       </StatusBadge>
                     </td>
@@ -1166,31 +1564,55 @@ function AgricultureWorkspace() {
     }>
   } | null>(null)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
+  const [sortDescending, setSortDescending] = useState(true)
+  const [reload, setReload] = useState(0)
 
   useEffect(() => {
+    let active = true
+    setLoading(true)
+    setError(false)
     intelligenceApi
       .getGestionAgricola()
-      .then((res) => setData(res))
-      .finally(() => setLoading(false))
-  }, [])
+      .then((res) => {
+        if (active) setData(res)
+      })
+      .catch((cause) => {
+        console.error('No se pudo cargar la gestión agrícola.', cause)
+        if (active) setError(true)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [reload])
 
   if (loading || !data) {
     return (
-      <Panel title="Cargando gestión agrícola..." subtitle="Consultando estadísticas DRA Ayacucho">
+      <Panel title={error ? 'No se pudo cargar la gestión agrícola' : 'Cargando gestión agrícola...'} subtitle={error ? 'Comprueba la conexión e inténtalo nuevamente.' : 'Consultando estadísticas de DRA Ayacucho'}>
         <div className="flex items-center justify-center py-10 text-secondary">
-          <Loader2 className="mr-2 h-5 w-5 animate-spin text-primary" />
-          Cargando fichas fenológicas y balances provinciales...
+          {error
+            ? <button type="button" onClick={() => setReload((value) => value + 1)} className="min-h-10 rounded-control bg-primary px-4 py-2 text-sm font-semibold text-white">Reintentar</button>
+            : <><Loader2 className="mr-2 h-5 w-5 animate-spin text-primary" />Cargando fichas de cultivo...</>}
         </div>
       </Panel>
     )
   }
 
   const calendarioCampana = [
-    { etapa: 'Preparación y Siembra', meses: 'Ago – Oct', riesgo: 'Déficit hídrico inicial (CDD)' },
-    { etapa: 'Emergencia y Desarrollo Vegetativo', meses: 'Nov – Ene', riesgo: 'Granizadas y veranillos' },
-    { etapa: 'Floración y Tuberización (Crítica)', meses: 'Ene – Mar', riesgo: 'Heladas radiativas y sequía intra-estival' },
-    { etapa: 'Maduración y Cosecha', meses: 'Abr – Jun', riesgo: 'Heladas tempranas de otoño' },
+    { etapa: 'Preparación y Siembra', meses: 'Ago – Oct', riesgo: 'Déficit hídrico inicial (CDD)', icon: Sprout },
+    { etapa: 'Emergencia y Desarrollo Vegetativo', meses: 'Nov – Ene', riesgo: 'Granizadas y veranillos', icon: Wheat },
+    { etapa: 'Floración y Tuberización (Crítica)', meses: 'Ene – Mar', riesgo: 'Heladas radiativas y sequía intra-estival', icon: ThermometerSnowflake },
+    { etapa: 'Maduración y Cosecha', meses: 'Abr – Jun', riesgo: 'Heladas tempranas de otoño', icon: CheckCircle2 },
   ]
+  const provinciasOrdenadas = [...data.estadisticas_provinciales_dra].sort((a, b) =>
+    sortDescending
+      ? b.pct_perdida_media - a.pct_perdida_media
+      : a.pct_perdida_media - b.pct_perdida_media,
+  )
+  const maxLoss = Math.max(1, ...provinciasOrdenadas.map((provincia) => provincia.pct_perdida_media))
 
   return (
     <div className="space-y-5">
@@ -1201,22 +1623,33 @@ function AgricultureWorkspace() {
           className="xl:col-span-6"
         >
           <div className="grid gap-3 sm:grid-cols-2">
-            {Object.entries(data.cultivos_priorizados).map(([nombre, info]) => (
-              <div key={nombre} className="rounded-control border border-border bg-app p-4 shadow-panel">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-bold text-content">{nombre}</h3>
-                  <StatusBadge status="watch">Umbral {info.umbral_helada_c} °C</StatusBadge>
-                </div>
-                <p className="mt-2 text-xs text-secondary">Etapas críticas:</p>
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {info.etapas_criticas.map((et) => (
-                    <span key={et} className="rounded-badge bg-surface px-2 py-0.5 text-xs font-medium text-content">
-                      {et}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            ))}
+            {Object.entries(data.cultivos_priorizados).map(([nombre, info], index) => {
+              const cropKey = normalizeSelection(nombre)
+              const crop = cropCatalog[cropKey] ?? { name: nombre, family: 'Cultivo priorizado' }
+
+              return (
+                <article key={nombre} className={`crop-priority-card crop-priority-card-${index % 4} crop-selection-preview-${cropKey.toLocaleLowerCase('es-PE').replace(/\s+/g, '-')} rounded-control border border-border bg-app p-4 shadow-panel`}>
+                  <div className="crop-priority-heading">
+                    <CropIconBadge crop={cropKey} />
+                    <div className="min-w-0">
+                      <h3>{crop.name}</h3>
+                      <p>{crop.family}</p>
+                    </div>
+                  </div>
+                  <div className="crop-priority-threshold">
+                    <ThermometerSnowflake aria-hidden="true" />
+                    <span>Umbral de helada</span>
+                    <strong>{info.umbral_helada_c} °C</strong>
+                  </div>
+                  <p className="crop-priority-stages-label">Etapas críticas</p>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {info.etapas_criticas.map((et) => (
+                      <span key={et} className="crop-priority-stage">{et}</span>
+                    ))}
+                  </div>
+                </article>
+              )
+            })}
           </div>
         </Panel>
 
@@ -1225,30 +1658,54 @@ function AgricultureWorkspace() {
           subtitle="Superficie sembrada acumulada, superficie perdida y tasa media de siniestro"
           className="xl:col-span-6"
         >
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+          <div className="agriculture-balance-table-wrap overflow-x-auto">
+            <table className="agriculture-balance-table w-full text-left text-sm">
               <thead className="border-b border-border bg-app text-xs uppercase text-secondary">
                 <tr>
-                  <th className="px-3 py-2.5 font-semibold">Provincia</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">Distritos</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">Sembrado (ha)</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">Perdido (ha)</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">% Pérdida</th>
+                  <th scope="col" className="px-3 py-2.5 font-semibold">Provincia</th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-semibold">Distritos</th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-semibold">Sembrado (ha)</th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-semibold">Perdido (ha)</th>
+                  <th scope="col" className="px-3 py-2.5 text-right">
+                    <button type="button" onClick={() => setSortDescending((value) => !value)} className="font-semibold hover:text-primary" aria-label="Ordenar por porcentaje de pérdida">
+                      % Pérdida {sortDescending ? '↓' : '↑'}
+                    </button>
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {data.estadisticas_provinciales_dra.map((prov) => (
+                {provinciasOrdenadas.map((prov) => (
                   <tr key={prov.provincia_norm} className="hover:bg-app/60">
                     <td className="px-3 py-2.5 font-semibold text-content">{prov.provincia_norm}</td>
-                    <td className="px-3 py-2.5 text-right tabular-nums text-secondary">{prov.distritos}</td>
                     <td className="px-3 py-2.5 text-right tabular-nums text-secondary">
-                      {prov.sup_sembrada_total_ha.toLocaleString('es-PE')}
+                      <span className="agriculture-table-value agriculture-table-value-district">{prov.distritos}</span>
+                    </td>
+                    <td className="px-3 py-2.5 text-right tabular-nums text-secondary">
+                      <span className="agriculture-table-value agriculture-table-value-planted">
+                        <Sprout aria-hidden="true" />
+                        {prov.sup_sembrada_total_ha.toLocaleString('es-PE')}
+                      </span>
                     </td>
                     <td className="px-3 py-2.5 text-right tabular-nums text-danger">
-                      {prov.sup_perdida_total_ha.toLocaleString('es-PE')}
+                      <span className="agriculture-table-value agriculture-table-value-lost">
+                        <AlertTriangle aria-hidden="true" />
+                        {prov.sup_perdida_total_ha.toLocaleString('es-PE')}
+                      </span>
                     </td>
                     <td className="px-3 py-2.5 text-right tabular-nums font-semibold text-content">
-                      {prov.pct_perdida_media}%
+                      <div className="agriculture-loss-metric">
+                        <span>{prov.pct_perdida_media}%</span>
+                        <div
+                          className="agriculture-loss-progress"
+                          role="meter"
+                          aria-label={`Pérdida relativa para ${prov.provincia_norm}`}
+                          aria-valuemin={0}
+                          aria-valuemax={maxLoss}
+                          aria-valuenow={prov.pct_perdida_media}
+                        >
+                          <div style={{ width: `${Math.min(100, (prov.pct_perdida_media / maxLoss) * 100)}%` }} />
+                        </div>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -1262,16 +1719,20 @@ function AgricultureWorkspace() {
         title="Calendario fenológico de campaña agrícola (Sierra de Ayacucho)"
         subtitle="Ventana de monitoreo integrada en el modelo predictivo de riesgo de campaña (Sep – Abr)"
       >
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {calendarioCampana.map((fase) => (
-            <div key={fase.etapa} className="rounded-control border border-border bg-app p-4 shadow-panel">
-              <div className="flex items-center gap-2 text-xs font-bold text-primary">
-                <CalendarDays className="h-4 w-4" />
-                {fase.meses}
+        <div className="relative grid gap-3 sm:grid-cols-2 lg:grid-cols-4 before:absolute before:left-3 before:top-3 before:hidden before:h-px before:w-[calc(100%-1.5rem)] before:bg-border lg:before:block">
+          {calendarioCampana.map((fase, index) => (
+            <article key={fase.etapa} className={`agriculture-season-card agriculture-season-card-${index} relative rounded-control border border-border bg-app p-4`}>
+              <div className="agriculture-season-topline">
+                <span className="agriculture-season-icon"><fase.icon aria-hidden="true" /></span>
+                <span className="agriculture-season-months"><CalendarDays aria-hidden="true" />{fase.meses}</span>
+                <span className="agriculture-season-index">0{index + 1}</span>
               </div>
-              <h3 className="mt-1.5 text-sm font-bold text-content">{fase.etapa}</h3>
-              <p className="mt-1 text-xs text-secondary">Amenaza principal: {fase.riesgo}</p>
-            </div>
+              <h3>{fase.etapa}</h3>
+              <div className="agriculture-season-risk">
+                <span>Riesgo a monitorear</span>
+                <p><ThermometerSnowflake aria-hidden="true" />{fase.riesgo}</p>
+              </div>
+            </article>
           ))}
         </div>
       </Panel>
@@ -1284,7 +1745,12 @@ function AgricultureWorkspace() {
  * ========================================================================== */
 function ReportsWorkspace() {
   const [estacionId, setEstacionId] = useState('000665')
+  const [datasets, setDatasets] = useState<DatasetSummary[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
+  const [reload, setReload] = useState(0)
   const [dashboard, setDashboard] = useState<{
+    fecha_actualizacion: string
     kpis: {
       estaciones_monitoreadas: number
       distritos_cubiertos: number
@@ -1303,8 +1769,29 @@ function ReportsWorkspace() {
   } | null>(null)
 
   useEffect(() => {
-    intelligenceApi.getDashboard().then((res) => setDashboard(res))
-  }, [])
+    let active = true
+    setLoading(true)
+    setError(false)
+    intelligenceApi.getDashboard()
+      .then((res) => {
+        if (active) setDashboard(res)
+      })
+      .catch((cause) => {
+        console.error('No se pudo cargar el resumen del reporte.', cause)
+        if (active) setError(true)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    intelligenceApi.getDatasets()
+      .then((res) => {
+        if (active) setDatasets(res)
+      })
+      .catch((cause) => console.error('No se pudo consultar la procedencia del reporte.', cause))
+    return () => {
+      active = false
+    }
+  }, [reload])
 
   const estaciones = [
     { id: '000665', nombre: 'LOS MOROCHUCOS (Cangallo · 3 330 m)' },
@@ -1321,12 +1808,12 @@ function ReportsWorkspace() {
         subtitle="Resumen ejecutivo listo para descarga CSV o impresión PDF"
         className="xl:col-span-8"
         action={
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="report-toolbar">
             <select
               aria-label="Seleccionar estación a exportar"
               value={estacionId}
               onChange={(e) => setEstacionId(e.target.value)}
-              className="h-9 rounded-control border border-border bg-surface px-2.5 text-xs font-semibold text-content"
+              className="report-select"
             >
               {estaciones.map((e) => (
                 <option key={e.id} value={e.id}>
@@ -1337,7 +1824,7 @@ function ReportsWorkspace() {
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 rounded-control border border-border bg-surface px-3 py-2 text-xs font-semibold text-content transition hover:bg-app"
+              className="report-button"
             >
               <Printer className="h-4 w-4 text-primary" />
               Imprimir / PDF
@@ -1345,7 +1832,7 @@ function ReportsWorkspace() {
             <a
               href={intelligenceApi.getUrlExportarCsv(estacionId)}
               download
-              className="inline-flex items-center gap-2 rounded-control bg-primary px-3.5 py-2 text-xs font-semibold text-white transition hover:opacity-90"
+              className="report-button report-button-primary"
             >
               <Download className="h-4 w-4" />
               Exportar CSV (OMM)
@@ -1353,32 +1840,35 @@ function ReportsWorkspace() {
           </div>
         }
       >
-        <div className="mx-auto max-w-2xl border border-border bg-surface p-6 shadow-panel sm:p-8">
-          <div className="flex items-start gap-3 border-b border-border pb-5">
-            <span className="rounded-control bg-primary-soft p-2 text-primary">
+        <div className="report-sheet mx-auto max-w-2xl border border-border bg-surface p-6 sm:p-8">
+          <div className="report-sheet-header border-b border-border pb-5">
+            <span className="report-sheet-icon">
               <FileText className="h-5 w-5" />
             </span>
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.12em] text-primary">AgroAlerta · Ayacucho</p>
               <h3 className="mt-1 text-lg font-bold text-content">Boletín Técnico Agroclimático Regional</h3>
               <p className="mt-1 text-xs text-muted">
-                Basado en observaciones validadas SENAMHI (WMO-No. 488) y registros agrícolas DRA Ayacucho
+                Fuente meteorológica: {Array.from(new Set(datasets.flatMap((dataset) => Object.keys(dataset.fuentes_por_estacion ?? {}))))
+                  .map(formatObservationSource)
+                  .join(' · ') || 'No disponible'}
               </p>
+              {dashboard && <p className="mt-1 text-xs text-muted">Fecha de los datos: {dashboard.fecha_actualizacion}</p>}
             </div>
           </div>
 
           {dashboard ? (
-            <div className="space-y-5 py-6 text-sm">
+            <div className="report-content space-y-5 py-6 text-sm">
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                <div className="rounded-control bg-app p-3">
+                <div className="report-metric report-metric-0 rounded-control bg-app p-3">
                   <p className="text-xs text-muted">Estaciones activas</p>
                   <p className="mt-1 text-lg font-bold text-content">{dashboard.kpis.estaciones_monitoreadas}</p>
                 </div>
-                <div className="rounded-control bg-app p-3">
+                <div className="report-metric report-metric-1 rounded-control bg-app p-3">
                   <p className="text-xs text-muted">Distritos cubiertos</p>
                   <p className="mt-1 text-lg font-bold text-content">{dashboard.kpis.distritos_cubiertos}</p>
                 </div>
-                <div className="rounded-control bg-app p-3">
+                <div className="report-metric report-metric-2 rounded-control bg-app p-3">
                   <p className="text-xs text-muted">Completitud OMM</p>
                   <p className="mt-1 text-lg font-bold text-primary">{dashboard.kpis.completitud_global_pct}%</p>
                 </div>
@@ -1388,14 +1878,17 @@ function ReportsWorkspace() {
                 <h4 className="mb-2 text-xs font-bold uppercase tracking-wide text-secondary">
                   Estado de vigilancia térmica (+24h) por estación
                 </h4>
-                <div className="divide-y divide-border rounded-control border border-border">
+                <div className="report-alert-list">
                   {dashboard.ultimas_alertas.map((al) => (
-                    <div key={al.estacion_nombre} className="flex items-center justify-between px-3 py-2 text-xs">
-                      <span className="font-semibold text-content">
+                    <div key={al.estacion_nombre} className="report-alert-row">
+                      <span className="report-alert-station">
+                        <MapPinned aria-hidden="true" />
                         {al.estacion_nombre} ({al.provincia})
                       </span>
-                      <span className="tabular-nums text-secondary">
-                        Tmin est.: {al.tmin_pronosticada_24h_c} °C · Prob.: {al.probabilidad_24h_pct}% ({al.nivel_riesgo})
+                      <span className="report-alert-data">
+                        <span>Tmin <strong>{al.tmin_pronosticada_24h_c} °C</strong></span>
+                        <span>Helada <strong>{al.probabilidad_24h_pct}%</strong></span>
+                        <span className={`report-risk-badge report-risk-badge-${al.nivel_riesgo.toLowerCase()}`}>{al.nivel_riesgo}</span>
                       </span>
                     </div>
                   ))}
@@ -1403,17 +1896,21 @@ function ReportsWorkspace() {
               </div>
             </div>
           ) : (
-            <div className="py-8 text-center text-sm text-secondary">Cargando datos del boletín...</div>
+            <div className="flex flex-col items-center gap-3 py-8 text-center text-sm text-secondary" aria-busy={loading}>
+              {error
+                ? <><p role="alert">No se pudo cargar el boletín.</p><button type="button" onClick={() => setReload((value) => value + 1)} className="min-h-9 rounded-control bg-primary px-3 text-xs font-semibold text-white">Reintentar</button></>
+                : <><Loader2 className="h-5 w-5 animate-spin text-primary" />Cargando datos del boletín...</>}
+            </div>
           )}
 
           <div className="border-t border-border pt-4 text-xs text-muted">
-            Nota técnica: Apoyo a la decisión agrícola. No sustituye los avisos meteorológicos oficiales de SENAMHI.
+            Nota: apoyo a la decisión agrícola; no sustituye los avisos meteorológicos oficiales de SENAMHI.
           </div>
         </div>
       </Panel>
 
-      <Panel title="Contenido del informe" subtitle="Secciones incluidas en el sistema" className="xl:col-span-4">
-        <ol className="space-y-3">
+      <Panel title="Contenido del informe" subtitle="Secciones incluidas en el sistema" className="report-sidebar xl:col-span-4">
+        <ol className="report-section-list">
           {[
             'Resumen ejecutivo regional',
             'Indicadores de calidad OMM',
@@ -1422,7 +1919,7 @@ function ReportsWorkspace() {
           ].map((section) => (
             <li
               key={section}
-              className="flex items-center gap-3 rounded-control border border-border px-3 py-3 text-sm text-content shadow-panel"
+              className="report-section-item"
             >
               <CheckCircle2 aria-hidden="true" className="h-4 w-4 text-primary" />
               {section}
@@ -1462,12 +1959,19 @@ export default function ModulePlaceholder({ title }: { title: string }) {
   }[title]
 
   return (
-    <div className="space-y-6">
+    <div className={`module-page module-page-${module.tone} space-y-6`}>
       <PageHeader
         eyebrow={module.section}
         title={title}
         description={module.description}
-        updatedAt="SENAMHI & DRA Ayacucho (Validado OMM)"
+        icon={module.icon}
+        source={title === 'Gestión agrícola'
+          ? 'Dirección Regional Agraria de Ayacucho'
+          : title === 'Gestión de datasets'
+            ? 'Fuentes y conteos por estación en la tabla'
+            : title === 'Reportes'
+              ? 'Procedencia meteorológica indicada por estación'
+              : 'Observaciones y pronósticos; origen de observaciones en Datasets'}
       />
       {content}
     </div>
